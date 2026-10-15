@@ -5,6 +5,7 @@
 
 # Node
 node_modules/
+build/
 
 # Durability (later)
 *.db
@@ -13,3 +14,8 @@ node_modules/
 
 # OS / editor
 .DS_Store
+
+# Secrets
+.env
+.env.*
+!.env.example

@@ -3,14 +3,28 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "bin": { "mime": "src/cli.mjs" },
+  "bin": {
+    "mime": "src/cli.ts"
+  },
   "scripts": {
-    "server": "node src/server.mjs",
-    "send": "node src/cli.mjs send",
-    "tail": "node src/cli.mjs tail"
+    "deploy": "bun src/cli.ts deploy",
+    "mime": "bun src/cli.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.0.0",
-    "mqtt": "^5.10.0"
+    "@fontsource-variable/geist": "^5.3.0",
+    "@fontsource-variable/geist-mono": "^5.3.0",
+    "@modelcontextprotocol/sdk": "^1.32.1",
+    "appwrite": "28.2.0-rc.7",
+    "mqtt": "5.15.2",
+    "node-appwrite": "30.0.0-rc.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.3",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^7.0.2"
   }
 }
