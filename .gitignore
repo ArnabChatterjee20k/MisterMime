@@ -1,0 +1,15 @@
+# Go
+/bin/
+*.test
+*.out
+
+# Node
+node_modules/
+
+# Durability (later)
+*.db
+*.db-journal
+*.sqlite
+
+# OS / editor
+.DS_Store

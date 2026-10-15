@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "mister-mime": {
+      "command": "node",
+      "args": ["/Users/arnab/Desktop/MisterMime/src/server.mjs"],
+      "env": {
+        "MIME_AGENT": "${MIME_AGENT:-dev}",
+        "MIME_BROKER": "${MIME_BROKER:-mqtt://localhost:1883}"
+      }
+    }
+  }
+}

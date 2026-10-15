@@ -1,0 +1,16 @@
+{
+  "name": "mister-mime",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": { "mime": "src/cli.mjs" },
+  "scripts": {
+    "server": "node src/server.mjs",
+    "send": "node src/cli.mjs send",
+    "tail": "node src/cli.mjs tail"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.0",
+    "mqtt": "^5.10.0"
+  }
+}
