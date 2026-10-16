@@ -2,7 +2,7 @@
 // Claude Code starts one of these for every session. When the session loaded the MisterMime channel,
 // this process signs in as an agent (named after the folder and git branch), receives bus messages
 // over Appwrite Push and hands them to the session as channel events, and publishes presence over
-// Realtime. The session gets `send`, `agents` and `set_name` tools. stdout is the MCP stream, so all
+// Realtime. The session gets `send`, `agents`, `set_name` and `connect` tools. stdout is the MCP stream, so all
 // logging goes to stderr.
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
@@ -43,7 +43,8 @@ function channelLoaded() {
 
 const ON_CHANNEL = channelLoaded();
 const hub = new HubClient();
-let wantedName = process.env.MIME_AGENT ? toAgentName(process.env.MIME_AGENT) : defaultAgentName();
+// Where this session runs, which fixes its agent id. Its name starts the same and can change.
+const HOME = process.env.MIME_AGENT ? toAgentName(process.env.MIME_AGENT) : defaultAgentName();
 
 const mcp = new Server(
   { name: "mister-mime", version: "0.1.0" },
@@ -87,6 +88,7 @@ async function toSession(message: Envelope) {
 
 type Membership = {
   name: string;
+  setPresenceName: (name: string) => Promise<unknown>;
   push: InstanceType<WebSdk["Push"]>;
   realtime: InstanceType<WebSdk["Realtime"]>;
   refresh: ReturnType<typeof setInterval>;
@@ -105,11 +107,12 @@ async function leave() {
   await realtime.disconnect().catch(() => {});
 }
 
-// Signs in under `name`: credentials from the hub, then Push for messages and Realtime for presence.
-async function join(name: string): Promise<Membership> {
+// Signs in (an upsert of this session's agent): credentials from the hub, then Push for messages and
+// Realtime for presence.
+async function join(): Promise<Membership> {
   await leave();
-  const config = await hub.connect(name, process.pid);
-  hub.agent = config.name;
+  const config = await hub.connect(HOME, process.pid);
+  hub.agent = config.userId;
   const { sdk, push: pushClient, realtime: realtimeClient } = await agentClients(config);
   const refresh = setInterval(async () => {
     try {
@@ -126,29 +129,30 @@ async function join(name: string): Promise<Membership> {
     (incoming) => {
       const message = parsePush(incoming.data);
       if (!message) return log("ignored a push without a MisterMime envelope");
-      if (message.from === config.name) return;
+      if (message.from === member?.name) return;
       void toSession(message);
     },
     { retry: true },
   );
-  const { realtime } = await announce(sdk, realtimeClient, config.name, "online", {
+  const { realtime, update } = await announce(sdk, realtimeClient, config.userId, "online", {
+    name: config.name,
     harness: "Claude Code",
     cwd: process.cwd(),
     pid: process.pid,
   });
-  member = { name: config.name, push, realtime, refresh };
+  member = { name: config.name, setPresenceName: (name) => update({ meta: { name } }), push, realtime, refresh };
   log(`on the bus as "${config.name}"`);
   return member;
 }
 
 // Every tool call makes sure the session is signed in first, so a hub that was down at startup is
 // picked up later. Concurrent callers share one sign-in.
-function ensureJoined(name = wantedName, again = false): Promise<Membership> {
+function ensureJoined(again = false): Promise<Membership> {
   if (!ON_CHANNEL) {
     return Promise.reject(new Error(`This session is not on the MisterMime bus. Start Claude Code with: ${START_COMMAND}`));
   }
-  if (member && member.name === name && !joining && !again) return Promise.resolve(member);
-  joining ??= join(name).finally(() => {
+  if (member && !joining && !again) return Promise.resolve(member);
+  joining ??= join().finally(() => {
     joining = null;
   });
   return joining;
@@ -219,15 +223,15 @@ mcp.setRequestHandler(CallToolRequestSchema, async (request) => {
         return reply(lines.join("\n") || "No agents yet.");
       }
       case "connect": {
-        const joined = await ensureJoined(wantedName, true);
+        const joined = await ensureJoined(true);
         return reply(`Signed in to the bus as "${joined.name}".`);
       }
       case "set_name": {
-        const name = toAgentName(String(args.name ?? ""));
-        wantedName = name;
-        const joined = await ensureJoined(name);
-        const note = joined.name === name ? "" : ` ("${name}" is taken by another live session)`;
-        return reply(`You are now "${joined.name}" on the bus${note}.`);
+        const joined = await ensureJoined();
+        const { name } = await hub.rename(toAgentName(String(args.name ?? "")));
+        joined.name = name;
+        await joined.setPresenceName(name);
+        return reply(`You are now "${name}" on the bus.`);
       }
       default:
         return reply(`Unknown tool ${request.params.name}`, true);
