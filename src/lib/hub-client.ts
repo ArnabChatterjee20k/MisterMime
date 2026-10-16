@@ -1,7 +1,7 @@
 import type { Envelope, Intent } from "./messages";
 import type { PresenceEntry } from "./presence";
 
-export type AgentStatus = { name: string; online: boolean; presence: PresenceEntry | null };
+export type AgentStatus = { id: string; name: string; online: boolean; presence: PresenceEntry | null };
 
 export type ConnectResponse = {
   name: string;
@@ -38,9 +38,14 @@ export class HubClient {
     return payload as T;
   }
 
-  // Signs this process in as an agent. The hub may add a suffix if another live session has the name.
-  connect(name: string, pid: number) {
-    return this.request<ConnectResponse>("/api/connect", { method: "POST", body: JSON.stringify({ name, pid }) });
+  // Signs this process in as the agent for `home` (an upsert). The hub adds a suffix to home if another
+  // live session already runs there. `name` is only used when the agent is new.
+  connect(home: string, pid: number, name?: string) {
+    return this.request<ConnectResponse>("/api/connect", { method: "POST", body: JSON.stringify({ home, name, pid }) });
+  }
+
+  rename(name: string) {
+    return this.request<{ name: string }>("/api/name", { method: "POST", body: JSON.stringify({ name }) });
   }
 
   refreshJwt(sessionId: string) {
