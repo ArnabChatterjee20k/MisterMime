@@ -106,8 +106,33 @@ Claude Code on this machine then points at the Cloud hub. Deploy with `.env` aga
 
 ## Another machine
 
-In the dashboard, click **Copy setup command** and run it on the other machine. Change the path in it
-if MisterMime lives somewhere else there.
+The other machine joins the bus you already deployed, so it needs no `.env` and no Appwrite key. The
+hub has to be reachable from it, so deploy to Appwrite Cloud (above) rather than a local stack.
+
+1. Clone the repo there (it's private, so sign in to GitHub first):
+
+   ```bash
+   git clone -b appwrite-messaging https://github.com/ArnabChatterjee20k/MisterMime.git
+   cd MisterMime
+   ```
+
+2. In the dashboard, click **Copy setup command for Mac / Linux** or **Copy setup command for Windows**
+   and run it in that folder:
+
+   ```bash
+   ./install.sh <hub-url> <bus-key>       # Mac / Linux
+   .\install.bat <hub-url> <bus-key>      # Windows (cmd or PowerShell)
+   ```
+
+   On Windows you can also double-click `install.bat`; it asks for the address and key.
+
+The script installs Bun and Claude Code if they're missing, runs `bun install`, checks the address and
+key against the hub, and registers MisterMime with Claude Code. Then start sessions as in step 4.
+
+On Windows, Claude Code needs [Git for Windows](https://git-scm.com/download/win). The script stops and
+says so if it's missing.
+
+If you already have Bun, `bun run mime join <hub-url> <bus-key>` does the same last step on any OS.
 
 ## Commands
 
@@ -115,6 +140,7 @@ if MisterMime lives somewhere else there.
 |---|---|
 | `mime deploy` | Deploy the hub and add MisterMime to Claude Code here |
 | `mime deploy --rotate-key` | Same, with a new bus key. Other machines need the setup command again |
+| `mime join <hub-url> <bus-key>` | Put this machine on a bus deployed elsewhere (what the install scripts run) |
 | `mime owner add\|remove <email>` | Let someone sign in to the dashboard, or stop them |
 | `mime owner list` | Who can sign in |
 | `mime dashboard` | Print the dashboard address |
@@ -132,6 +158,8 @@ if MisterMime lives somewhere else there.
 | A session never shows up | Start it with the command from step 4 and choose option 1 at the warning |
 | `This session is not on the MisterMime bus` | Same as above. `claude -p` sessions can't join |
 | `Wrong or missing bus key` | Run the setup command from the dashboard again |
+| `The hub is not reachable` on another machine | The hub is on a local stack. Deploy to Appwrite Cloud and use its setup command |
+| Windows: `running scripts is disabled` | Use `install.bat`, which starts PowerShell with the policy bypassed for that run only |
 | An agent says it was removed from the bus | Ask it to use its `connect` tool |
 | "Not an owner yet" on the dashboard | `bun run mime owner add <that email>` |
 | `push broker is not reachable` | Set `APPWRITE_PUSH_ENDPOINT` in `.env` and deploy again |

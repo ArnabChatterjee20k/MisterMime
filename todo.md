@@ -75,6 +75,7 @@ Done and verified live against a self-hosted Appwrite (2026-10-15).
 - [x] `mime deploy`: push provider, broker check, build, function + variables + deployment, domain, `~/.mistermime/config.json`
 - [x] People sign in with Appwrite email + password; the hub checks the `mimeowner` label (`mime owner add|remove|list`)
 - [x] Machines use the bus key, kept only in the MCP server's env; deploy registers it here, the dashboard copies the `claude mcp add` command for other machines; `deploy --rotate-key`
+- [x] `install.sh` / `install.bat` + `mime join`: another machine joins from a clone, Bun and Claude Code installed if missing; Windows-safe `claude` calls
 - [ ] Publish the package so the setup command can be `bunx mister-mime` instead of a repo path
 - [x] Everyone topic: each agent's push target (`identifier: users/<id>`) is subscribed to `mistermime-everyone`; broadcasts are one topic push
 - [x] `mime deploy --env .env.cloud` for Appwrite Cloud

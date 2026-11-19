@@ -13,7 +13,7 @@ type Props = {
   unread: (name: string) => number;
   motion: boolean;
   query: string;
-  setupCommand: () => Promise<string>;
+  setupCommand: (os: "unix" | "windows") => Promise<string>;
 };
 
 const NEED_REASON = {
@@ -23,7 +23,7 @@ const NEED_REASON = {
 
 export function Sidebar({ agents, view, onView, needs, unread, motion, query, setupCommand }: Props) {
   const [needsOpen, setNeedsOpen] = useState(false);
-  const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
+  const [copied, setCopied] = useState<{ os: "unix" | "windows"; state: "copied" | "failed" } | null>(null);
 
   useEffect(() => {
     if (!needsOpen) return;
@@ -146,22 +146,29 @@ export function Sidebar({ agents, view, onView, needs, unread, motion, query, se
           <div>
             <span style={{ fontWeight: 500 }}>Start a session on the bus</span>
             <code className="cmd">{START_COMMAND}</code>
-            <span style={{ color: "var(--dim)", fontSize: 12.5 }}>New machine? Run the setup command there once (change the path if the repo lives elsewhere).</span>
-            <button
-              type="button"
-              className="join-button"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(await setupCommand());
-                  setCopied("copied");
-                } catch {
-                  setCopied("failed");
-                }
-                setTimeout(() => setCopied("idle"), 2500);
-              }}
-            >
-              {copied === "copied" ? "Copied setup command" : copied === "failed" ? "Couldn't copy" : "Copy setup command"}
-            </button>
+            <span style={{ color: "var(--dim)", fontSize: 12.5 }}>
+              New machine? Clone the repo there, then run the setup command from its folder. It installs Bun and Claude Code if needed.
+            </span>
+            {(["unix", "windows"] as const).map((os) => (
+              <button
+                key={os}
+                type="button"
+                className="join-button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(await setupCommand(os));
+                    setCopied({ os, state: "copied" });
+                  } catch {
+                    setCopied({ os, state: "failed" });
+                  }
+                  setTimeout(() => setCopied(null), 2500);
+                }}
+              >
+                {copied?.os === os
+                  ? copied.state === "copied" ? "Copied setup command" : "Couldn't copy"
+                  : os === "windows" ? "Copy setup command for Windows" : "Copy setup command for Mac / Linux"}
+              </button>
+            ))}
           </div>
         </div>
       </div>

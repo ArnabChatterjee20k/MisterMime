@@ -125,11 +125,15 @@ export function useHub(token: Token, onUnauthorized: () => void) {
     [token],
   );
 
-    // Adds MisterMime to Claude Code on any machine. It carries the bus key, so only owners get it.
-  const setupCommand = useCallback(async () => {
-    const { key, edge } = await api<{ key: string; edge: string }>(token, "/api/setup");
-    return `claude mcp add --scope user mister-mime -e MIME_HUB=${location.origin} -e MIME_KEY=${key} -- bun ${edge}`;
-  }, [token]);
+  // Puts another machine on the bus, run from its copy of the repo. It installs Bun and Claude Code if
+  // they're missing. It carries the bus key, so only owners get it.
+  const setupCommand = useCallback(
+    async (os: "unix" | "windows") => {
+      const { key } = await api<{ key: string }>(token, "/api/setup");
+      return os === "windows" ? `.\\install.bat ${location.origin} ${key}` : `./install.sh ${location.origin} ${key}`;
+    },
+    [token],
+  );
 
   const remove = useCallback(
     async (name: string) => {

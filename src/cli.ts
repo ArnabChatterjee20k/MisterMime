@@ -1,10 +1,9 @@
 #!/usr/bin/env bun
-import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { deploy } from "./deploy";
 import { addOwner, listOwners, removeOwner } from "./lib/agents";
 import { serverClient } from "./lib/appwrite";
-import { hubConfig, readConfig, registerMcp, SERVER } from "./lib/config";
+import { hubConfig, readConfig, registerMcp, runClaude, SERVER } from "./lib/config";
 import { loadDeployEnv, useEnvFile } from "./lib/env";
 import { HubClient } from "./lib/hub-client";
 import { INTENTS, type Intent } from "./lib/messages";
@@ -19,6 +18,7 @@ const USAGE = `mime: talk to the MisterMime hub
   mime owner add|remove <email>   let a person sign in to the dashboard, or stop them
   mime owner list                 who can sign in
   mime dashboard                  print the dashboard address
+  mime join <hub-url> <bus-key>   put this machine on an existing bus (the dashboard's setup command)
   mime install                    register the MCP server again (after moving this repo)
   mime uninstall                  remove it from Claude Code
   mime agents                     list agents and who is online
@@ -63,8 +63,18 @@ function takeFlag(name: string) {
   return value;
 }
 
-function claude(...claudeArgs: string[]) {
-  return spawnSync("claude", claudeArgs, { encoding: "utf8" });
+// Channels need Claude Code 2.1.224 or newer.
+const MIN_CLAUDE = [2, 1, 224];
+
+function checkClaudeVersion() {
+  const result = runClaude(["--version"]);
+  if (result.error || result.status !== 0) throw new Error("Could not run `claude`. Install Claude Code and make sure it is on your PATH.");
+  const version = (result.stdout.match(/(\d+)\.(\d+)\.(\d+)/) ?? []).slice(1).map(Number);
+  if (version.length !== 3) return;
+  const [major, minor, patch] = version as [number, number, number];
+  const [wantMajor, wantMinor, wantPatch] = MIN_CLAUDE as [number, number, number];
+  const tooOld = major !== wantMajor ? major < wantMajor : minor !== wantMinor ? minor < wantMinor : patch < wantPatch;
+  if (tooOld) throw new Error(`Claude Code ${version.join(".")} is too old for MisterMime. Run \`claude update\` (needs ${MIN_CLAUDE.join(".")}+).`);
 }
 
 try {
@@ -101,6 +111,17 @@ try {
       console.log(hubConfig().hub);
       break;
     }
+    case "join": {
+      const [address, key] = args;
+      if (!address || !key) throw new Error("Usage: mime join <hub-url> <bus-key>. Copy both from the dashboard's setup command.");
+      checkClaudeVersion();
+      const config = { hub: address.replace(/\/$/, ""), key };
+      // Checks the address and the key before touching Claude Code's config.
+      const agents = await new HubClient(config).agents();
+      registerMcp(config, process.execPath, EDGE);
+      console.log(`Joined the bus at ${config.hub} (${agents.length} agents so far).\nStart a session on the bus from any repo with:\n\n  ${START_COMMAND}\n`);
+      break;
+    }
     case "install": {
       const config = readConfig();
       if (!config) throw new Error("Nothing to reinstall. Run `bun run mime deploy`, or the setup command from the dashboard.");
@@ -109,7 +130,7 @@ try {
       break;
     }
     case "uninstall": {
-      const removed = claude("mcp", "remove", "--scope", "user", SERVER);
+      const removed = runClaude(["mcp", "remove", "--scope", "user", SERVER]);
       console.log(removed.status === 0 ? `Removed "${SERVER}".` : `"${SERVER}" was not registered.`);
       break;
     }
