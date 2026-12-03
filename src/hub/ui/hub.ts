@@ -23,13 +23,11 @@ type Access = { endpoint: string; projectId: string; pushEndpoint?: string; jwt:
 
 const JWT_REFRESH_MS = 45 * 60 * 1000;
 
-// Agents are Appwrite users named `mm-<agent>`.
-const agentName = (userId: string) => (userId.startsWith("mm-") ? userId.slice(3) : null);
-
+// Agents are Appwrite users with ids `mm-<home>`. Their presence carries their current name.
 function toEntry(raw: RawPresence): PresenceEntry | null {
-  const name = agentName(raw.userId);
-  if (!name) return null;
-  return { name, status: raw.status ?? "online", meta: (raw.metadata ?? {}) as PresenceEntry["meta"], updatedAt: raw.$updatedAt };
+  if (!raw.userId.startsWith("mm-")) return null;
+  const name = typeof raw.metadata?.name === "string" ? raw.metadata.name : raw.userId.slice(3);
+  return { id: raw.userId, name, status: raw.status ?? "online", meta: (raw.metadata ?? {}) as PresenceEntry["meta"], updatedAt: raw.$updatedAt };
 }
 
 // The hub only answers requests: the agent list and message history. Everything live comes straight
@@ -65,11 +63,14 @@ export function useHub(token: Token, onUnauthorized: () => void) {
       const entry = toEntry(raw);
       if (!entry) return;
       setAgents((previous) => {
-        if (!previous.some((agent) => agent.name === entry.name)) {
+        if (!previous.some((agent) => agent.id === entry.id)) {
           loadAgents();
           return previous;
         }
-        return previous.map((agent) => (agent.name === entry.name ? { ...agent, online, presence: online ? entry : null } : agent));
+        // A presence update also carries a rename.
+        return previous.map((agent) =>
+          agent.id === entry.id ? { ...agent, name: online ? entry.name : agent.name, online, presence: online ? entry : null } : agent,
+        );
       });
       setPresence((previous) =>
         previous[0]?.who === entry.name && previous[0]?.online === online

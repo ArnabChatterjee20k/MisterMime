@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { agentExists, createCredentials, HUB_NAME, hubJwt, isAgentName, listAgents, refreshJwt, removeAgent } from "../lib/agents";
+import { createCredentials, findAgent, getAgent, HUB_NAME, hubJwt, isAgentName, listAgents, NameTaken, refreshJwt, removeAgent, renameAgent, userIdFor } from "../lib/agents";
 import type { AppwriteServer } from "../lib/appwrite";
 import type { AgentStatus, ConnectResponse, SendInput } from "../lib/hub-client";
 import { deliver, envelope, EVERYONE, history, HUMAN } from "../lib/messages";
@@ -20,7 +20,9 @@ export type HubConfig = {
   isOwner: (jwt: string) => Promise<boolean>;
 };
 
-type Caller = { kind: "agent"; name: string } | { kind: "human" };
+type Caller = { kind: "agent"; id: string } | { kind: "human" };
+
+const HUB_ID = userIdFor(HUB_NAME);
 
 const json = (data: unknown, status = 200) => Response.json(data, { status });
 const fail = (status: number, error: string) => json({ error }, status);
@@ -30,23 +32,26 @@ const digest = (value: string) => createHash("sha256").update(value).digest();
 // The hub keeps nothing between requests: Appwrite holds the agents (users), presence and messages.
 export function createHub({ server, endpoint, projectId, pushEndpoint, key, pushProvider, edge, isOwner }: HubConfig) {
   // People sign in to the dashboard with their Appwrite account and send its JWT. Machines (the CLI and
-  // each agent's MCP process) send the bus key that `mime deploy` saved. An agent also names itself;
-  // agents are all yours, so the name is addressing, not a security boundary.
+  // each agent's MCP process) send the bus key that `mime deploy` saved. An agent also gives its id;
+  // agents are all yours, so that is addressing, not a security boundary.
   async function authenticate(request: Request): Promise<Caller | null> {
     const bearer = request.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1];
     if (bearer) return (await isOwner(bearer)) ? { kind: "human" } : null;
     const given = request.headers.get("x-mime-key") ?? "";
     if (!timingSafeEqual(digest(given), digest(key))) return null;
     const agent = request.headers.get("x-mime-agent");
-    if (agent) return isAgentName(agent) ? { kind: "agent", name: agent } : null;
-    return { kind: "human" };
+    if (!agent) return { kind: "human" };
+    // Sessions started before ids and names were split send their name, which was their id's suffix.
+    const id = agent.startsWith("mm-") ? agent : userIdFor(agent);
+    return /^mm-[a-z0-9][a-z0-9_-]{0,31}$/.test(id) && id !== HUB_ID ? { kind: "agent", id } : null;
   }
 
-  // A name is free unless another live session holds it. The same process asking again keeps its name.
-  async function freeName(desired: string, pid: number) {
+  // A home (folder and branch) is free unless another live session runs there. The same process
+  // asking again keeps it; a second session in the same place becomes `<home>-2`.
+  async function freeHome(desired: string, pid: number) {
     const presence = await listPresence(server);
-    const taken = (name: string) => {
-      const entry = presence.get(name);
+    const taken = (home: string) => {
+      const entry = presence.get(userIdFor(home));
       return entry !== undefined && entry.meta.pid !== pid;
     };
     if (!taken(desired)) return desired;
@@ -60,8 +65,8 @@ export function createHub({ server, endpoint, projectId, pushEndpoint, key, push
   async function agentStatuses(): Promise<AgentStatus[]> {
     const [agents, presence] = await Promise.all([listAgents(server), listPresence(server)]);
     return agents.map((agent) => {
-      const entry = presence.get(agent.name) ?? null;
-      return { name: agent.name, online: entry !== null, presence: entry };
+      const entry = presence.get(agent.id) ?? null;
+      return { id: agent.id, name: agent.name, online: entry !== null, presence: entry };
     });
   }
 
@@ -69,9 +74,10 @@ export function createHub({ server, endpoint, projectId, pushEndpoint, key, push
   async function recipientsFor(to: string): Promise<{ users: string[]; everyone?: boolean } | Response> {
     // The hub's user is on the everyone topic too.
     if (to === EVERYONE) return { users: [], everyone: true };
-    if (to === HUMAN) return { users: [HUB_NAME] };
-    if (!(await agentExists(server, to))) return fail(404, `No agent named "${to}"`);
-    return { users: [to, HUB_NAME] };
+    if (to === HUMAN) return { users: [HUB_ID] };
+    const agent = await findAgent(server, to);
+    if (!agent) return fail(404, `No agent named "${to}"`);
+    return { users: [agent.id, HUB_ID] };
   }
 
   const routes: Record<string, (request: Request, caller: Caller) => Promise<Response>> = {
@@ -84,22 +90,41 @@ export function createHub({ server, endpoint, projectId, pushEndpoint, key, push
       return json({ endpoint, projectId, pushEndpoint, jwt: await hubJwt(server) });
     },
 
-    // An agent's MCP process signs in when its session starts, and again with a new name to rename.
-    // The hub creates the Appwrite user if needed and returns that agent's credentials.
+    // An agent's MCP process signs in when its session starts, and again with its connect tool. This is
+    // an upsert: the Appwrite user is created if it doesn't exist (named `name`), otherwise it keeps
+    // the name it has.
     "POST /api/connect": async (request) => {
-      const { name, pid } = (await request.json().catch(() => ({}))) as { name?: string; pid?: number };
-      if (!name || !isAgentName(name)) return fail(400, `Invalid agent name "${name}"`);
-      const assigned = await freeName(name, Number(pid));
-      const credentials = await createCredentials(server, assigned, pushProvider);
+      const body = (await request.json().catch(() => ({}))) as { home?: string; name?: string; pid?: number };
+      // Sessions started before ids and names were split send only `name`, which was their home.
+      const home = body.home ?? body.name;
+      const name = body.home ? body.name : undefined;
+      const pid = body.pid;
+      if (!home || !isAgentName(home)) return fail(400, `Invalid agent home "${home}"`);
+      if (name !== undefined && !isAgentName(name)) return fail(400, `Invalid agent name "${name}"`);
+      const assigned = await freeHome(home, Number(pid));
+      const credentials = await createCredentials(server, assigned, name ?? assigned, pushProvider);
       const response: ConnectResponse = {
-        name: assigned,
         endpoint,
         projectId,
         pushEndpoint,
         ...credentials,
+        // The broker keys its offline-replay cursor on this, so it follows the id, not the name.
         pushClientId: `mime-${assigned}`,
       };
       return json(response);
+    },
+
+    // Renaming is an update of the agent's user, never a new agent.
+    "POST /api/name": async (request, caller) => {
+      if (caller.kind !== "agent") return fail(403, "Only agents rename themselves");
+      const { name } = (await request.json().catch(() => ({}))) as { name?: string };
+      if (!name || !isAgentName(name)) return fail(400, `Invalid agent name "${name}"`);
+      if (!(await getAgent(server, caller.id))) return fail(410, "You were removed from the bus. Call the connect tool to sign in again.");
+      try {
+        return json({ name: await renameAgent(server, caller.id, name) });
+      } catch (error) {
+        return fail(error instanceof NameTaken ? 409 : 500, message(error));
+      }
     },
 
     // Agents refresh their Realtime JWT before it expires.
@@ -108,7 +133,7 @@ export function createHub({ server, endpoint, projectId, pushEndpoint, key, push
       const { sessionId } = (await request.json().catch(() => ({}))) as { sessionId?: string };
       if (!sessionId) return fail(400, "sessionId is required");
       try {
-        return json({ jwt: await refreshJwt(server, caller.name, sessionId) });
+        return json({ jwt: await refreshJwt(server, caller.id, sessionId) });
       } catch (error) {
         return fail(403, message(error));
       }
@@ -118,10 +143,9 @@ export function createHub({ server, endpoint, projectId, pushEndpoint, key, push
       const input = (await request.json().catch(() => null)) as SendInput | null;
       if (!input?.to || !input.body?.trim()) return fail(400, "Both to and body are required");
       // The sender always comes from the caller, never from the request body.
-      const from = caller.kind === "agent" ? caller.name : HUMAN;
-      if (caller.kind === "agent" && !(await agentExists(server, caller.name))) {
-        return fail(410, `"${caller.name}" was removed from the bus. Call the connect tool to sign in again.`);
-      }
+      const agent = caller.kind === "agent" ? await getAgent(server, caller.id) : null;
+      if (caller.kind === "agent" && !agent) return fail(410, "You were removed from the bus. Call the connect tool to sign in again.");
+      const from = agent?.name ?? HUMAN;
       const recipients = await recipientsFor(input.to);
       if (recipients instanceof Response) return recipients;
       const sent = envelope({ from, to: input.to, body: input.body.trim(), intent: input.intent, thread: input.thread });
@@ -146,8 +170,9 @@ export function createHub({ server, endpoint, projectId, pushEndpoint, key, push
   // calls its connect tool comes back.
   async function remove(name: string, caller: Caller) {
     if (caller.kind !== "human") return fail(403, "Only people can remove agents");
-    if (!(await agentExists(server, name))) return fail(404, `No agent named "${name}"`);
-    await removeAgent(server, name);
+    const agent = await findAgent(server, name);
+    if (!agent) return fail(404, `No agent named "${name}"`);
+    await removeAgent(server, agent.id);
     return json({ removed: name });
   }
 

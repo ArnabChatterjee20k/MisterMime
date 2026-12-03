@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { AppwriteException, Query, Runtime } from "node-appwrite";
 import { InputFile } from "node-appwrite/file";
 import type { ProjectKeyScopes } from "node-appwrite";
-import { HUB_NAME, hubJwt, joinEveryone, listAgents } from "./lib/agents";
+import { HUB_NAME, hubJwt, joinEveryone, listAgents, userIdFor } from "./lib/agents";
 import { loadWebSdk, serverClient, type AppwriteServer } from "./lib/appwrite";
 import { readConfig, registerMcp } from "./lib/config";
 import { loadDeployEnv, type DeployEnv } from "./lib/env";
@@ -143,8 +143,8 @@ export async function deploy({ rotateKey = false } = {}) {
   await checkPushBroker(server, env);
   // Everyone already on the bus joins the everyone topic; new agents join when they first connect.
   await ensureEveryoneTopic(server);
-  const members = [HUB_NAME, ...(await listAgents(server)).map((agent) => agent.name)];
-  for (const name of members) await joinEveryone(server, name, pushProvider);
+  const members = [userIdFor(HUB_NAME), ...(await listAgents(server)).map((agent) => agent.id)];
+  for (const userId of members) await joinEveryone(server, userId, pushProvider);
   log(`${members.length - 1} agents on the everyone topic`);
 
   const archive = await build();

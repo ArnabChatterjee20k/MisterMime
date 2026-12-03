@@ -81,7 +81,7 @@ export function Chat({ view, agents, messages, motion, send, onRemove }: Props) 
               <div className="chips">
                 <span>{agent?.presence?.meta.harness ?? "Claude Code"}</span>
                 {agent?.presence?.meta.cwd && <span>{agent.presence.meta.cwd}</span>}
-                <span>users/mm-{view.name}</span>
+                {agent && <span>users/{agent.id}</span>}
               </div>
             </div>
             <button
