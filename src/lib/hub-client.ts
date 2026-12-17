@@ -15,7 +15,7 @@ export type ConnectResponse = {
   pushClientId: string;
 };
 
-export type SendInput = { to: string; body: string; intent?: Intent; thread?: string };
+export type SendInput = { to: string; body: string; intent?: Intent; thread?: string; epic?: string };
 
 import { hubConfig, type MimeConfig } from "./config";
 

@@ -39,6 +39,7 @@ export const INTENT_STYLE: Record<Intent, { label: string; bg: string; fg: strin
   report: { label: "report", bg: "#1c1c22", fg: "#c8c8ce" },
   done: { label: "done", bg: "#10261a", fg: "#6ee7a0" },
   needs_decision: { label: "needs decision", bg: "#2a1e0b", fg: "#f5b544" },
+  blocked: { label: "blocked", bg: "#2a1111", fg: "#f87171" },
 };
 
 export type Need = { message: Envelope; kind: "decision" | "question" };
@@ -49,11 +50,11 @@ export function pendingNeeds(messages: Envelope[]): Need[] {
   const needs: Need[] = [];
   messages.forEach((message, index) => {
     if (message.to !== YOU || message.from === YOU) return;
-    if (message.intent !== "ask" && message.intent !== "needs_decision") return;
+    if (message.intent !== "ask" && message.intent !== "needs_decision" && message.intent !== "blocked") return;
     const answered = messages
       .slice(index + 1)
       .some((later) => later.from === YOU && later.to === message.from && later.thread === message.thread);
-    if (!answered) needs.push({ message, kind: message.intent === "needs_decision" ? "decision" : "question" });
+    if (!answered) needs.push({ message, kind: message.intent === "ask" ? "question" : "decision" });
   });
   return needs.reverse();
 }

@@ -1,5 +1,5 @@
 // The message envelope and its parsing. No Node or server dependencies, so the hub page can use it too.
-export const INTENTS = ["ask", "delegate", "report", "done", "needs_decision"] as const;
+export const INTENTS = ["ask", "delegate", "report", "done", "needs_decision", "blocked"] as const;
 export type Intent = (typeof INTENTS)[number];
 
 export const EVERYONE = "*";
@@ -13,6 +13,8 @@ export type Envelope = {
   intent: Intent;
   body: string;
   ts: string;
+  // The epic the sender works on, when it was started by `mime epic`.
+  epic?: string;
 };
 
 // Push payloads and stored Messaging records nest `data` differently; look for the envelope a
