@@ -232,6 +232,7 @@ async function join(name: string): Promise<Membership> {
     cwd: process.cwd(),
     pid: process.pid,
     ...(EPIC ? { epic: EPIC } : {}),
+    ...(EPIC && ROLE ? { role: ROLE } : {}),
   });
   member = { name: config.name, push, realtime, refresh };
   log(`on the bus as "${config.name}"`);
