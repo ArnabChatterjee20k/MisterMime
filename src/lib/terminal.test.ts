@@ -66,10 +66,11 @@ test("control characters in a message never reach the pane as key presses", asyn
 });
 
 test("a pane showing a numbered choice counts as asking, a plain prompt does not", async () => {
-  openTab(epic, launch("asking", ["sh", "-c", "printf ' Do you want to proceed?\\n ❯ 1. Yes\\n   2. No\\n'; sleep 30"]));
-  openTab(epic, launch("idle", ["sh", "-c", "printf '❯ fix the login test\\n'; sleep 30"]));
+  // What Claude Code shows for a permission prompt, and a past prompt that starts with a number.
+  openTab(epic, launch("asking", ["sh", "-c", "printf ' Do you want to proceed?\\n ❯ 1. Yes\\n   2. No\\n esc to cancel\\n'; sleep 30"]));
+  openTab(epic, launch("idle", ["sh", "-c", "printf '❯ 1. fix the login test\\n⏺ Done.\\n'; sleep 30"]));
   const pane = (name: string) => listTabs(epic).find((tab) => tab.name === name)!.pane;
-  await until(() => capture(pane("asking")).includes("2. No") && capture(pane("idle")).includes("login"));
+  await until(() => capture(pane("asking")).includes("2. No") && capture(pane("idle")).includes("Done."));
 
   expect(paneIsAsking(pane("asking"))).toBe(true);
   expect(paneIsAsking(pane("idle"))).toBe(false);

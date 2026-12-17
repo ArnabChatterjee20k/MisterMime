@@ -98,12 +98,15 @@ export function attachEpic(epic: string) {
   if (result.status !== 0) throw new Error(`Could not attach to epic "${epic}".`);
 }
 
-// A numbered choice with the cursor on it means Claude Code is asking something, such as a permission
-// prompt. Enter would answer it, so nothing may be typed until it is gone.
-const ASKING = /^\s*❯\s*\d+\.\s/m;
+// Claude Code is asking something, such as a permission prompt, when the bottom of the pane shows a
+// numbered choice with the cursor on it and "esc to cancel". Enter would answer it, so nothing may be
+// typed until it is gone. Only the bottom is read: a past prompt like "1. fix it" stays in the history.
+const CHOICE = /^\s*❯\s*\d+\.\s/m;
+const CANCEL = /esc to cancel/i;
 
 export function paneIsAsking(pane: string) {
-  return ASKING.test(must(["capture-pane", "-p", "-t", pane]));
+  const bottom = must(["capture-pane", "-p", "-t", pane]).trimEnd().split("\n").slice(-20).join("\n");
+  return CHOICE.test(bottom) && CANCEL.test(bottom);
 }
 
 // Control characters other than newline and tab could end the paste early and reach the session as key
