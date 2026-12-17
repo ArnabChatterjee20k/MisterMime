@@ -182,6 +182,18 @@ test("a claude -p run inside an epic tab stays off the bus, while an interactive
   expect(await nestedRun(false)).toContain("could not join the bus yet");
 });
 
+test("a claude -p session cannot start epics, though an interactive one can", async () => {
+  const tools = async (printMode: boolean) => {
+    const client = new Client({ name: "test", version: "0" });
+    const args = ["-c", '"$0" "$1"; true', process.execPath, EDGE, ...(printMode ? ["-p"] : [])];
+    await client.connect(new StdioClientTransport({ command: "sh", args, env: baseEnv() }));
+    clients.push(client);
+    return (await client.listTools()).tools.map((tool) => tool.name);
+  };
+  expect(await tools(true)).not.toContain("start_epic");
+  expect(await tools(false)).toContain("start_epic");
+});
+
 test("name_epic renames a placeholder epic's terminal and state before any worker starts", async () => {
   writeEpic({ epic: "epic-abc123", repo, named: false, delivery: "tmux", createdAt: "2026-12-17T00:00:00.000Z", workers: {} });
   openEpic("epic-abc123", { name: "coordinator", cwd: repo, command: ["sleep", "300"], env: {} });
