@@ -1,18 +1,26 @@
 import { afterAll, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { closeEpic, closeTab, epicRunning, focusTab, listEpics, listTabs, openEpic, openTab, paneIsAsking, typeInto } from "./terminal";
 
-// Runs against a real tmux server: the tabs are throwaway `cat` and `sleep` processes.
+// Runs against a real tmux server of its own (TMUX_TMPDIR), never the user's: the tabs are throwaway
+// `cat` and `sleep` processes.
+process.env.TMUX_TMPDIR = mkdtempSync(join(tmpdir(), "mime-tmux-"));
+delete process.env.TMUX;
+const tmux = (args: string[]) => spawnSync("tmux", args, { encoding: "utf8", env: process.env });
 const epic = `test${process.pid}`;
 const launch = (name: string, command: string[]) => ({ name, cwd: process.cwd(), command, env: { MIME_TEST: "1" } });
 
-const capture = (pane: string) => spawnSync("tmux", ["capture-pane", "-p", "-t", pane], { encoding: "utf8" }).stdout;
+const capture = (pane: string) => tmux(["capture-pane", "-p", "-t", pane]).stdout;
 const until = async (check: () => boolean, tries = 50) => {
   for (let i = 0; i < tries && !check(); i++) await Bun.sleep(50);
 };
 
 afterAll(() => {
   if (epicRunning(epic)) closeEpic(epic);
+  tmux(["kill-server"]);
 });
 
 test("an epic is one tmux session with a tab per session", () => {
@@ -54,14 +62,18 @@ test("a typed message arrives whole, with its newlines and quotes, and is submit
   expect(capture(pane).split(`it's "two" lines`).length).toBeGreaterThan(2);
 });
 
-test("a message longer than a tmux command line is typed whole", { timeout: 15000 }, async () => {
-  openTab(epic, launch("long", ["cat"]));
+test("a message longer than a tmux command line arrives whole", { timeout: 15000 }, async () => {
+  // 20 KB, past tmux's ~16 KB command limit. The program records exactly what it receives, with echo
+  // off so the check does not wait on the terminal drawing it.
+  const received = join(process.env.TMUX_TMPDIR!, "received.txt");
+  openTab(epic, launch("long", ["sh", "-c", `stty -echo; cat > ${received}`]));
   const pane = listTabs(epic).find((tab) => tab.name === "long")!.pane;
-  // 20 KB, past tmux's ~16 KB command limit, in short lines so the terminal's line limit is not what
-  // is tested. A terminal takes a few seconds to echo that much.
-  typeInto(pane, `${"x".repeat(79)}\n`.repeat(250) + "end-of-brief");
-  await until(() => capture(pane).split("end-of-brief").length > 2, 200);
-  expect(capture(pane).split("end-of-brief").length).toBeGreaterThan(2);
+  await Bun.sleep(200);
+  const message = `${"x".repeat(79)}\n`.repeat(250) + "end-of-brief";
+  typeInto(pane, message);
+  const read = () => (existsSync(received) ? readFileSync(received, "utf8") : "");
+  await until(() => read().endsWith("end-of-brief\n"), 200);
+  expect(read()).toBe(`${message}\n`);
 });
 
 test("control characters in a message never reach the pane as key presses", async () => {
@@ -84,6 +96,11 @@ test("a pane showing a numbered choice counts as asking, a plain prompt does not
 
   expect(paneIsAsking(pane("asking"))).toBe(true);
   expect(paneIsAsking(pane("idle"))).toBe(false);
+});
+
+test("the tests run on their own tmux server, not the user's", () => {
+  const socket = tmux(["display-message", "-p", "-t", `=mime-${epic}`, "#{socket_path}"]).stdout.trim();
+  expect(socket.startsWith(realpathSync(process.env.TMUX_TMPDIR!))).toBe(true);
 });
 
 test("closing the epic ends every tab", () => {

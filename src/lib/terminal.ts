@@ -14,8 +14,10 @@ export const sessionFor = (epic: string) => `mime-${epic}`;
 const sessionTarget = (epic: string) => `=${sessionFor(epic)}`;
 const tabTarget = (epic: string, name: string) => `${sessionTarget(epic)}:=${name}`;
 
+// The environment is passed on purpose: Bun hands a child the environment the process started with,
+// not later changes to process.env, and TMUX_TMPDIR there decides which tmux server is used.
 function tmux(args: string[]) {
-  const result = spawnSync("tmux", args, { encoding: "utf8" });
+  const result = spawnSync("tmux", args, { encoding: "utf8", env: process.env });
   if (result.error) throw new Error("tmux is not installed. Install it with `brew install tmux` (macOS) or your package manager.");
   return result;
 }
@@ -94,7 +96,7 @@ export function listEpics() {
 // Puts the terminal on the epic: switches the tmux client when already inside tmux, attaches otherwise.
 export function attachEpic(epic: string) {
   const args = process.env.TMUX ? ["switch-client", "-t", sessionTarget(epic)] : ["attach-session", "-t", sessionTarget(epic)];
-  const result = spawnSync("tmux", args, { stdio: "inherit" });
+  const result = spawnSync("tmux", args, { stdio: "inherit", env: process.env });
   if (result.status !== 0) throw new Error(`Could not attach to epic "${epic}".`);
 }
 
@@ -119,7 +121,7 @@ const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
 export function typeInto(pane: string, text: string) {
   const buffer = `mime-${process.pid}-${Date.now()}`;
   // From stdin: tmux refuses a command line over about 16 KB, and a worker's brief can be longer.
-  const loaded = spawnSync("tmux", ["load-buffer", "-b", buffer, "-"], { input: text.replace(CONTROL, ""), encoding: "utf8" });
+  const loaded = spawnSync("tmux", ["load-buffer", "-b", buffer, "-"], { input: text.replace(CONTROL, ""), encoding: "utf8", env: process.env });
   if (loaded.error || loaded.status !== 0) throw new Error(`tmux load-buffer failed: ${loaded.stderr?.trim() || loaded.error?.message}`);
   must(["paste-buffer", "-p", "-d", "-b", buffer, "-t", pane]);
   must(["send-keys", "-t", pane, "Enter"]);
