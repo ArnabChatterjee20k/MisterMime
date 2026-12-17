@@ -1,12 +1,12 @@
 import { afterAll, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 // Runs `mime epic` as a person would, against scratch copies of everything it touches: HOME, a tmux
 // server of its own, and a stand-in `claude` on PATH that records how it was launched.
-const root = mkdtempSync(join(tmpdir(), "mime-cli-"));
+const root = realpathSync(mkdtempSync(join(tmpdir(), "mime-cli-")));
 const bin = join(root, "bin");
 const launches = join(root, "launches");
 const repo = join(root, "repo");
@@ -34,8 +34,9 @@ const env: Record<string, string> = {
 };
 
 const CLI = resolve(import.meta.dir, "cli.ts");
+// Run from the repo, as a person would: the epic works where it is opened.
 const mime = (...args: string[]) => {
-  const result = spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", env });
+  const result = spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", env, cwd: repo });
   return { code: result.status, out: result.stdout + result.stderr };
 };
 const tmux = (...args: string[]) => spawnSync("tmux", args, { encoding: "utf8", env }).stdout.trim();
@@ -51,8 +52,8 @@ afterAll(() => {
   spawnSync("tmux", ["kill-server"], { env });
 });
 
-test("mime epic opens the epic's terminal with its coordinator on the board", async () => {
-  const opened = mime("epic", "waf", "--repo", repo, "--board", "https://github.com/orgs/acme/projects/8", "--detach");
+test("mime epic opens the epic's terminal here, with its coordinator on the board", async () => {
+  const opened = mime("epic", "--name", "waf", "--board", "https://github.com/orgs/acme/projects/8", "--detach");
   expect(opened.code).toBe(0);
   expect(opened.out).toContain('Opened epic "waf"');
 
@@ -63,11 +64,11 @@ test("mime epic opens the epic's terminal with its coordinator on the board", as
   expect(launch).not.toContain("arg=-w");
   expect(launch).toContain("MIME_ROLE=coordinator");
   expect(launch).toContain("MIME_DELIVERY=tmux");
-  expect(state("waf")).toMatchObject({ epic: "waf", repo, board: "https://github.com/orgs/acme/projects/8", delivery: "tmux", workers: {} });
+  expect(state("waf")).toMatchObject({ epic: "waf", repo, named: true, board: "https://github.com/orgs/acme/projects/8", delivery: "tmux", workers: {} });
 });
 
 test("mime epic on an open epic opens no second coordinator", () => {
-  expect(mime("epic", "waf", "--detach").code).toBe(0);
+  expect(mime("epic", "--name", "waf", "--detach").code).toBe(0);
   expect(tabs("waf")).toEqual(["coordinator"]);
 });
 
@@ -87,27 +88,43 @@ test("mime epic stop closes the terminal, and starting again resumes the saved b
   expect(mime("epic", "list").out).toContain("No epics open");
 
   // Started from elsewhere, without flags: the repo, board and workers come from the saved state.
-  const resumed = spawnSync(process.execPath, [CLI, "epic", "waf", "--detach"], { encoding: "utf8", env, cwd: tmpdir() });
+  const resumed = spawnSync(process.execPath, [CLI, "epic", "--name", "waf", "--detach"], { encoding: "utf8", env, cwd: tmpdir() });
   expect(resumed.stdout).toContain("resumed from saved state");
   expect(tabs("waf")).toEqual(["coordinator"]);
   expect(state("waf")).toMatchObject({ repo, board: "https://github.com/orgs/acme/projects/8", workers: { w1: { agent: "waf-w1" } } });
 });
 
 test("--delivery channel is passed to the sessions an epic starts", async () => {
-  expect(mime("epic", "chan", "--repo", repo, "--delivery", "channel", "--detach").code).toBe(0);
+  expect(mime("epic", "--name", "chan", "--delivery", "channel", "--detach").code).toBe(0);
   expect(await launched("chan-coordinator")).toContain("MIME_DELIVERY=channel");
   expect(state("chan").delivery).toBe("channel");
 });
 
 test("bad names and flags are refused before anything opens", () => {
-  const badDelivery = mime("epic", "x1", "--delivery", "carrier-pigeon", "--detach");
+  const badDelivery = mime("epic", "--name", "x1", "--delivery", "carrier-pigeon", "--detach");
   expect(badDelivery.code).toBe(1);
   expect(badDelivery.out).toContain("--delivery must be tmux or channel");
 
-  const badName = mime("epic", "Has Space", "--detach");
+  const badName = mime("epic", "--name", "Has Space", "--detach");
   expect(badName.code).toBe(1);
   expect(badName.out).toContain("Invalid epic name");
 
+  // A bare word is not taken as a name, so a typo never opens an epic.
+  const bare = mime("epic", "x1", "--detach");
+  expect(bare.code).toBe(1);
+  expect(bare.out).toContain("--name x1");
+
   expect(tmux("list-sessions", "-F", "#{session_name}").split("\n")).not.toContain("mime-x1");
   expect(existsSync(join(env.HOME!, ".mime", "epics", "x1.json"))).toBe(false);
+});
+
+test("mime epic without --name opens an epic under a placeholder name for the coordinator to replace", async () => {
+  const opened = mime("epic", "--detach");
+  expect(opened.code).toBe(0);
+  const name = opened.out.match(/Opened epic "(epic-[0-9a-f]{6})"/)?.[1];
+  expect(name).toBeDefined();
+  expect(state(name!)).toMatchObject({ epic: name, repo, named: false });
+  const launch = await launched(`${name}-coordinator`);
+  expect(launch).toContain("arg=/mime:epic-coordinator");
+  expect(launch).toContain(`MIME_EPIC=${name}`);
 });

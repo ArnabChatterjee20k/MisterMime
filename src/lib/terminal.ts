@@ -76,6 +76,11 @@ export function closeTab(epic: string, name: string) {
   must(["kill-window", "-t", tabTarget(epic, name)]);
 }
 
+export function renameEpicSession(from: string, to: string) {
+  if (epicRunning(to)) throw new Error(`An epic named "${to}" is already open.`);
+  must(["rename-session", "-t", sessionTarget(from), sessionFor(to)]);
+}
+
 export function closeEpic(epic: string) {
   must(["kill-session", "-t", sessionTarget(epic)]);
 }

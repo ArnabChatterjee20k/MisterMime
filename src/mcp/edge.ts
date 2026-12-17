@@ -14,8 +14,8 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { JWT_REFRESH_MS, toAgentName } from "../lib/agents";
-import { agentFor, assertTabName, COORDINATOR_TAB, readEpic, sessionLaunch, SKILL, updateEpic } from "../lib/epics";
-import { closeTab, focusTab, listTabs, openTab, paneIsAsking, typeInto } from "../lib/terminal";
+import { agentFor, assertEpicName, assertTabName, COORDINATOR_TAB, readEpic, renameEpicState, sessionLaunch, SKILL, updateEpic } from "../lib/epics";
+import { closeTab, epicRunning, focusTab, listTabs, openTab, paneIsAsking, renameEpicSession, typeInto } from "../lib/terminal";
 import { agentClients, type WebSdk } from "../lib/appwrite";
 import { HubClient } from "../lib/hub-client";
 import { EVERYONE, HUMAN, INTENTS, parsePush, type Envelope, type Intent } from "../lib/messages";
@@ -57,7 +57,8 @@ function channelLoaded() {
   return /--(dangerously-load-development-)?channels[\s=][^\n]*server:mister-mime/.test(PARENT_ARGS);
 }
 
-const EPIC = process.env.MIME_EPIC || undefined;
+// The coordinator can rename its epic (name_epic) until it starts workers.
+let EPIC = process.env.MIME_EPIC || undefined;
 const ROLE = process.env.MIME_ROLE === "coordinator" || process.env.MIME_ROLE === "worker" ? process.env.MIME_ROLE : undefined;
 const COORDINATOR = process.env.MIME_COORDINATOR;
 // Typing into the pane needs to know which pane: tmux sets TMUX_PANE for everything running in it.
@@ -87,7 +88,11 @@ function roleInstructions() {
     return (
       ` You are the coordinator of epic "${EPIC}". You start workers with spawn_worker (each gets its own tab ` +
       `and git worktree), see them with workers, bring one to the front with focus_worker and close one with ` +
-      `close_worker. Pass on to the human only decisions, work ready for review, and blockers.`
+      `close_worker. Pass on to the human only decisions, work ready for review, and blockers.` +
+      (readEpic(EPIC)?.named === false
+        ? ` The epic was opened without a name, so "${EPIC}" is a placeholder: once you know what the work is, ` +
+          `give it a short name with name_epic, before starting any worker.`
+        : "")
     );
   }
   return (
@@ -286,6 +291,16 @@ const TOOLS = [
 // Only the coordinator of an epic can open and close tabs.
 const COORDINATOR_TOOLS = [
   {
+    name: "name_epic",
+    description:
+      "Rename this epic: its terminal, its saved state and your own agent name follow. Only before any worker is started.",
+    inputSchema: {
+      type: "object" as const,
+      properties: { name: { type: "string", description: "Short name for the work: lowercase letters, digits or -, at most 16" } },
+      required: ["name"],
+    },
+  },
+  {
     name: "spawn_worker",
     description:
       "Start a worker for this epic: a new Claude Code session in its own tab and git worktree, on the bus, " +
@@ -335,6 +350,24 @@ function spawnWorker(args: Record<string, unknown>) {
     saved.workers[name] = { agent, issue, worktree, startedAt: new Date().toISOString() };
   });
   return `Started "${agent}" in tab "${name}"${worktree ? ` with worktree "${worktree}"` : ""}. It joins the bus as "${agent}" once Claude Code is up, and reports to you there.`;
+}
+
+async function nameEpic(args: Record<string, unknown>) {
+  const from = EPIC!;
+  const to = String(args.name ?? "");
+  assertEpicName(to);
+  if (to === from) return `The epic is already called "${to}".`;
+  const state = readEpic(from);
+  if (!state) throw new Error(`No saved state for epic "${from}".`);
+  // Workers carry the epic's name in their environment and agent names, so it is fixed once they exist.
+  if (Object.keys(state.workers).length) throw new Error(`"${from}" already has workers, so its name can no longer change.`);
+  if (readEpic(to) || epicRunning(to)) throw new Error(`An epic named "${to}" already exists.`);
+  renameEpicSession(from, to);
+  renameEpicState(from, to);
+  EPIC = to;
+  wantedName = agentFor(to, COORDINATOR_TAB);
+  const joined = ON_CHANNEL ? await ensureJoined(wantedName).catch(() => null) : null;
+  return `The epic is now "${to}"${joined ? `, and you are "${joined.name}" on the bus` : ""}.`;
 }
 
 function workerList() {
@@ -402,11 +435,13 @@ mcp.setRequestHandler(CallToolRequestSchema, async (request) => {
         const note = joined.name === name ? "" : ` ("${name}" is taken by another live session)`;
         return reply(`You are now "${joined.name}" on the bus${note}.`);
       }
+      case "name_epic":
       case "spawn_worker":
       case "workers":
       case "focus_worker":
       case "close_worker": {
         if (!IS_COORDINATOR) return reply("Only an epic's coordinator can manage worker tabs.", true);
+        if (request.params.name === "name_epic") return reply(await nameEpic(args));
         if (request.params.name === "spawn_worker") return reply(spawnWorker(args));
         if (request.params.name === "workers") return reply(workerList());
         if (request.params.name === "close_worker") return reply(closeWorker(args));

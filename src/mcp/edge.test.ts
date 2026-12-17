@@ -75,7 +75,7 @@ test("only an epic's coordinator gets the worker tools", async () => {
   const worker = await edge({ MIME_EPIC: epic, MIME_ROLE: "worker", MIME_AGENT: "e1-w9" });
   const plain = await edge({});
 
-  expect(await names(lead)).toEqual(["send", "agents", "set_name", "connect", "spawn_worker", "workers", "focus_worker", "close_worker"]);
+  expect(await names(lead)).toEqual(["send", "agents", "set_name", "connect", "name_epic", "spawn_worker", "workers", "focus_worker", "close_worker"]);
   expect(await names(worker)).toEqual(["send", "agents", "set_name", "connect"]);
   expect(await names(plain)).toEqual(["send", "agents", "set_name", "connect"]);
 
@@ -166,4 +166,41 @@ async function nestedRun(printMode: boolean) {
 test("a claude -p run inside an epic tab stays off the bus, while an interactive one tries to join", async () => {
   expect(await nestedRun(true)).toContain("stays off the bus");
   expect(await nestedRun(false)).toContain("could not join the bus yet");
+});
+
+test("name_epic renames a placeholder epic's terminal and state before any worker starts", async () => {
+  writeEpic({ epic: "epic-abc123", repo, named: false, delivery: "tmux", createdAt: "2026-12-17T00:00:00.000Z", workers: {} });
+  openEpic("epic-abc123", { name: "coordinator", cwd: repo, command: ["sleep", "300"], env: {} });
+  const lead = await edge({ MIME_EPIC: "epic-abc123", MIME_ROLE: "coordinator", MIME_AGENT: "epic-abc123-coordinator" });
+
+  const renamed = await call(lead, "name_epic", { name: "sidebar" });
+  expect(renamed.text).toContain('The epic is now "sidebar"');
+  expect(epicRunning("epic-abc123")).toBe(false);
+  expect(listTabs("sidebar").map((tab) => tab.name)).toEqual(["coordinator"]);
+  expect(readEpic("epic-abc123")).toBeNull();
+  expect(readEpic("sidebar")).toMatchObject({ epic: "sidebar", named: true });
+
+  // The coordinator now acts on the renamed epic.
+  await call(lead, "spawn_worker", { name: "s1", worktree: false, prompt: "hi" });
+  expect(listTabs("sidebar").map((tab) => tab.name)).toEqual(["coordinator", "s1"]);
+  expect(await launched("sidebar-s1")).toContain("MIME_EPIC=sidebar");
+
+  // Workers carry the name, so it is fixed from here on.
+  const late = await call(lead, "name_epic", { name: "other" });
+  expect(late.isError).toBe(true);
+  expect(listTabs("sidebar").length).toBe(2);
+  closeEpic("sidebar");
+});
+
+test("name_epic refuses a name another epic already has", async () => {
+  writeEpic({ epic: "epic-def456", repo, named: false, delivery: "tmux", createdAt: "2026-12-17T00:00:00.000Z", workers: {} });
+  openEpic("epic-def456", { name: "coordinator", cwd: repo, command: ["sleep", "300"], env: {} });
+  const lead = await edge({ MIME_EPIC: "epic-def456", MIME_ROLE: "coordinator", MIME_AGENT: "epic-def456-coordinator" });
+
+  // "e1" is the epic the other tests use: saved and open.
+  const taken = await call(lead, "name_epic", { name: epic });
+  expect(taken.isError).toBe(true);
+  expect(epicRunning("epic-def456")).toBe(true);
+  expect(readEpic(epic)?.epic).toBe(epic);
+  closeEpic("epic-def456");
 });

@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { resolve } from "node:path";
 import { deploy } from "./deploy";
-import { assertEpicName, COORDINATOR_TAB, type Delivery, type Epic, readEpic, sessionLaunch, SKILL, writeEpic } from "./lib/epics";
+import { assertEpicName, COORDINATOR_TAB, type Delivery, type Epic, placeholderName, readEpic, sessionLaunch, SKILL, writeEpic } from "./lib/epics";
 import { addOwner, listOwners, removeOwner } from "./lib/agents";
 import { serverClient } from "./lib/appwrite";
 import { hubConfig, readConfig, registerMcp, runClaude, SERVER } from "./lib/config";
@@ -27,8 +27,9 @@ const USAGE = `mime: talk to the MisterMime hub
   mime send <to> <text...>        send as you ("*" for everyone); --intent ask|delegate|report|done|needs_decision|blocked
   mime messages                   recent message history
   mime remove <name>              remove an agent (a running session can sign in again with its connect tool)
-  mime epic <name> [--board <url>] [--repo <dir>] [--delivery tmux|channel] [--detach]
-                                  open the epic's terminal (tmux) with its coordinator, or go back to it
+  mime epic [--name <name>] [--board <url>] [--delivery tmux|channel] [--detach]
+                                  open an epic's terminal (tmux) here, with its coordinator, or go back to it.
+                                  Without --name the coordinator names the epic once it knows the work
   mime epic list                  open epics
   mime epic stop <name>           close the epic's terminal and every session in it
 
@@ -181,35 +182,38 @@ try {
     }
     case "epic": {
       const board = takeFlag("board");
-      const repo = takeFlag("repo");
+      const given = takeFlag("name");
       const delivery = takeFlag("delivery");
       const detach = takeSwitch("detach");
       if (delivery && delivery !== "tmux" && delivery !== "channel") throw new Error("--delivery must be tmux or channel");
-      const [name, target] = args;
-      if (!name) throw new Error("Usage: mime epic <name> [--board <url>], mime epic list, or mime epic stop <name>");
-      if (name === "list") {
+      const [action, target] = args;
+      if (action === "list") {
         const open = listEpics();
-        if (!open.length) console.log("No epics open. Start one with: mime epic <name>");
+        if (!open.length) console.log("No epics open. Start one with: mime epic [--name <name>]");
         for (const epic of open) {
           const board = readEpic(epic.epic)?.board;
           console.log(`${epic.attached ? "●" : "○"} ${epic.epic.padEnd(18)} ${epic.tabs} tabs${board ? `  ${board}` : ""}`);
         }
         break;
       }
-      if (name === "stop") {
+      if (action === "stop") {
         if (!target) throw new Error("Usage: mime epic stop <name>");
         closeEpic(target);
-        console.log(`Closed epic "${target}". Its worktrees and saved state are kept; mime epic ${target} starts it again.`);
+        console.log(`Closed epic "${target}". Its worktrees and saved state are kept; mime epic --name ${target} starts it again.`);
         break;
       }
+      if (action) throw new Error(`Unknown "mime epic ${action}". Name an epic with --name ${action}; see mime help.`);
+      const name = given ?? placeholderName();
       assertEpicName(name);
       if (!epicRunning(name)) {
         checkClaudeVersion();
         hubConfig();
         const saved = readEpic(name);
+        // The epic works in the folder it is opened from; a resumed one keeps the folder it started in.
         const state: Epic = {
           epic: name,
-          repo: resolve(repo ?? saved?.repo ?? process.cwd()),
+          repo: saved?.repo ?? process.cwd(),
+          named: given !== undefined,
           board: board ?? saved?.board,
           delivery: (delivery as Delivery | undefined) ?? saved?.delivery ?? "tmux",
           createdAt: saved?.createdAt ?? new Date().toISOString(),

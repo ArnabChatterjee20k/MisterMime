@@ -1,4 +1,5 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { toAgentName } from "./agents";
@@ -16,6 +17,8 @@ export type Worker = { agent: string; issue?: string; worktree?: string; started
 export type Epic = {
   epic: string;
   repo: string;
+  // False while the epic has the placeholder name it was opened with; the coordinator names it.
+  named?: boolean;
   board?: string;
   delivery: Delivery;
   createdAt: string;
@@ -41,6 +44,9 @@ export function assertTabName(name: string) {
     throw new Error(`Invalid worker name "${name}": lowercase letters, digits or -, at most 15, not "${COORDINATOR_TAB}"`);
   }
 }
+
+// What an epic opened without --name is called until its coordinator names it.
+export const placeholderName = () => `epic-${randomBytes(3).toString("hex")}`;
 
 // Agent names are at most 32 characters; an epic name of 16 and a tab name of 15 always fit.
 export const agentFor = (epic: string, tab: string) => toAgentName(`${epic}-${tab}`);
@@ -69,6 +75,14 @@ export function updateEpic(epic: string, change: (state: Epic) => void) {
   change(state);
   writeEpic(state);
   return state;
+}
+
+// Moves an epic's saved state to a new name, marking it named.
+export function renameEpicState(from: string, to: string) {
+  const state = readEpic(from);
+  if (!state) throw new Error(`No saved state for epic "${from}".`);
+  writeEpic({ ...state, epic: to, named: true });
+  rmSync(fileFor(from), { force: true });
 }
 
 // The command and environment for one session of an epic. The session joins the bus under its agent
