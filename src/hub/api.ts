@@ -124,7 +124,9 @@ export function createHub({ server, endpoint, projectId, pushEndpoint, key, push
       }
       const recipients = await recipientsFor(input.to);
       if (recipients instanceof Response) return recipients;
-      const sent = envelope({ from, to: input.to, body: input.body.trim(), intent: input.intent, thread: input.thread });
+      // The epic is a label for grouping, shaped like an agent name; anything else is dropped.
+      const epic = typeof input.epic === "string" && isAgentName(input.epic) ? input.epic : undefined;
+      const sent = envelope({ from, to: input.to, body: input.body.trim(), intent: input.intent, thread: input.thread, epic });
       try {
         await deliver(server, sent, recipients);
       } catch (error) {

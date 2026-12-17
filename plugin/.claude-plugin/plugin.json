@@ -1,0 +1,5 @@
+{
+  "name": "mime",
+  "version": "0.1.0",
+  "description": "Skills for MisterMime epics: a coordinator that starts and steers workers, and the workers themselves."
+}

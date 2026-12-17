@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { AgentStatus } from "../../../lib/hub-client";
-import { START_COMMAND, STATUS_COLOR, robotStatus, statusText, type Need, type View } from "../model";
+import { START_COMMAND, STATUS_COLOR, groupByEpic, robotStatus, statusText, type EpicMember, type Need, type View } from "../model";
 import { BellIcon, BroadcastIcon, CheckIcon, ChevronDown, ChevronRight, GridIcon } from "./Icons";
 import { HubMark } from "./HubMark";
 import { Robot } from "./Robot";
@@ -34,9 +34,12 @@ export function Sidebar({ agents, view, onView, needs, unread, motion, query, se
 
   const q = query.trim().toLowerCase();
   const shown = agents.filter((agent) => !q || agent.name.includes(q));
+  const { epics, rest } = groupByEpic(shown);
+  const plain = (list: AgentStatus[]): EpicMember[] => list.map((agent) => ({ agent, role: null }));
   const groups = [
-    { title: "Online", empty: "No one online", list: shown.filter((agent) => agent.online) },
-    { title: "Offline", empty: "No one offline", list: shown.filter((agent) => !agent.online) },
+    ...epics.map(({ epic, members }) => ({ key: `epic:${epic}`, title: epic, empty: "", list: members })),
+    { key: "online", title: "Online", empty: "No one online", list: plain(rest.filter((agent) => agent.online)) },
+    { key: "offline", title: "Offline", empty: "No one offline", list: plain(rest.filter((agent) => !agent.online)) },
   ];
   const online = agents.filter((agent) => agent.online).length;
   const current = (name: string) => view.kind === "agent" && view.name === name;
@@ -106,12 +109,12 @@ export function Sidebar({ agents, view, onView, needs, unread, motion, query, se
         </div>
 
         {groups.map((group) => (
-          <div key={group.title} style={{ display: "contents" }}>
+          <div key={group.key} style={{ display: "contents" }}>
             <div className="group-title">
               {group.title} · {group.list.length}
             </div>
             {group.list.length === 0 && <div className="group-empty">{group.empty}</div>}
-            {group.list.map((agent) => {
+            {group.list.map(({ agent, role }) => {
               const status = robotStatus(agent);
               const count = unread(agent.name);
               return (
@@ -120,7 +123,7 @@ export function Sidebar({ agents, view, onView, needs, unread, motion, query, se
                   type="button"
                   className="agent-row"
                   aria-current={current(agent.name) ? "page" : undefined}
-                  aria-label={`${agent.name}, ${statusText(agent)}${count ? `, ${count} unread` : ""}`}
+                  aria-label={`${agent.name}${role ? `, ${role}` : ""}, ${statusText(agent)}${count ? `, ${count} unread` : ""}`}
                   onClick={() => onView({ kind: "agent", name: agent.name })}
                 >
                   <div className="avatar">
@@ -128,7 +131,10 @@ export function Sidebar({ agents, view, onView, needs, unread, motion, query, se
                     <span className="status" style={{ background: STATUS_COLOR[status] }} />
                   </div>
                   <div className="row-text">
-                    <span className="row-name ellipsis" style={{ color: agent.online ? "#ededf0" : "#a1a1aa" }}>{agent.name}</span>
+                    <span className="row-head">
+                      <span className="row-name ellipsis" style={{ color: agent.online ? "#ededf0" : "#a1a1aa" }}>{agent.name}</span>
+                      {role && <span className={`role-tag role-${role}`}>{role}</span>}
+                    </span>
                     <span className="row-sub ellipsis">
                       {(agent.presence?.meta.harness ?? "Claude Code") + " · " + statusText(agent)}
                     </span>

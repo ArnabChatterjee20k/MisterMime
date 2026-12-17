@@ -1,12 +1,14 @@
 #!/usr/bin/env bun
 import { resolve } from "node:path";
 import { deploy } from "./deploy";
+import { assertEpicName, COORDINATOR_TAB, type Delivery, type Epic, placeholderName, readEpic, sessionLaunch, SKILL, writeEpic } from "./lib/epics";
 import { addOwner, listOwners, removeOwner } from "./lib/agents";
 import { serverClient } from "./lib/appwrite";
 import { hubConfig, readConfig, registerMcp, runClaude, SERVER } from "./lib/config";
 import { loadDeployEnv, useEnvFile } from "./lib/env";
 import { HubClient } from "./lib/hub-client";
 import { INTENTS, type Intent } from "./lib/messages";
+import { attachEpic, closeEpic, epicRunning, listEpics, openEpic } from "./lib/terminal";
 
 const EDGE = resolve(import.meta.dir, "mcp/edge.ts");
 const START_COMMAND = `claude --dangerously-load-development-channels server:${SERVER}`;
@@ -22,9 +24,14 @@ const USAGE = `mime: talk to the MisterMime hub
   mime install                    register the MCP server again (after moving this repo)
   mime uninstall                  remove it from Claude Code
   mime agents                     list agents and who is online
-  mime send <to> <text...>        send as you ("*" for everyone); --intent ask|delegate|report|done|needs_decision
+  mime send <to> <text...>        send as you ("*" for everyone); --intent ask|delegate|report|done|needs_decision|blocked
   mime messages                   recent message history
   mime remove <name>              remove an agent (a running session can sign in again with its connect tool)
+  mime epic [--name <name>] [--board <url>] [--delivery tmux|channel] [--detach]
+                                  open an epic's terminal (tmux) here, with its coordinator, or go back to it.
+                                  Without --name the coordinator names the epic once it knows the work
+  mime epic list                  open epics
+  mime epic stop <name>           close the epic's terminal and every session in it
 
 Then start any session with:  ${START_COMMAND}`;
 
@@ -61,6 +68,13 @@ function takeFlag(name: string) {
   if (index === -1) return undefined;
   const [, value] = args.splice(index, 2);
   return value;
+}
+
+function takeSwitch(name: string) {
+  const index = args.indexOf(`--${name}`);
+  if (index === -1) return false;
+  args.splice(index, 1);
+  return true;
 }
 
 // Channels need Claude Code 2.1.224 or newer.
@@ -164,6 +178,54 @@ try {
       for (const m of await hub.messages()) {
         console.log(`${m.ts.slice(11, 16)}  ${m.from} → ${m.to}  [${m.intent}]  ${m.body}`);
       }
+      break;
+    }
+    case "epic": {
+      const board = takeFlag("board");
+      const given = takeFlag("name");
+      const delivery = takeFlag("delivery");
+      const detach = takeSwitch("detach");
+      if (delivery && delivery !== "tmux" && delivery !== "channel") throw new Error("--delivery must be tmux or channel");
+      const [action, target] = args;
+      if (action === "list") {
+        const open = listEpics();
+        if (!open.length) console.log("No epics open. Start one with: mime epic [--name <name>]");
+        for (const epic of open) {
+          const board = readEpic(epic.epic)?.board;
+          console.log(`${epic.attached ? "●" : "○"} ${epic.epic.padEnd(18)} ${epic.tabs} tabs${board ? `  ${board}` : ""}`);
+        }
+        break;
+      }
+      if (action === "stop") {
+        if (!target) throw new Error("Usage: mime epic stop <name>");
+        closeEpic(target);
+        console.log(`Closed epic "${target}". Its worktrees and saved state are kept; mime epic --name ${target} starts it again.`);
+        break;
+      }
+      if (action) throw new Error(`Unknown "mime epic ${action}". Name an epic with --name ${action}; see mime help.`);
+      const name = given ?? placeholderName();
+      assertEpicName(name);
+      if (!epicRunning(name)) {
+        checkClaudeVersion();
+        hubConfig();
+        const saved = readEpic(name);
+        // The epic works in the folder it is opened from; a resumed one keeps the folder it started in.
+        const state: Epic = {
+          epic: name,
+          repo: saved?.repo ?? process.cwd(),
+          named: given !== undefined,
+          board: board ?? saved?.board,
+          delivery: (delivery as Delivery | undefined) ?? saved?.delivery ?? "tmux",
+          createdAt: saved?.createdAt ?? new Date().toISOString(),
+          workers: saved?.workers ?? {},
+        };
+        writeEpic(state);
+        const prompt = `${SKILL.coordinator} ${state.board ?? ""}`.trim();
+        openEpic(name, sessionLaunch({ epic: name, tab: COORDINATOR_TAB, role: "coordinator", cwd: state.repo, delivery: state.delivery, prompt }));
+        console.log(`Opened epic "${name}" in ${state.repo} with its coordinator${saved ? " (resumed from saved state)" : ""}.`);
+      }
+      if (detach) console.log(`Attach with: tmux attach -t mime-${name}   (iTerm2 native tabs: tmux -CC attach -t mime-${name})`);
+      else attachEpic(name);
       break;
     }
     default:

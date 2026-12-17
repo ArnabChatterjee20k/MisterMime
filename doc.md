@@ -85,6 +85,7 @@ start working. When done, they report back. A coordinator keeps track and summar
 | Claude Code (offline) | **Queued** in broker + SQLite; drained by SessionStart hook, or dispatcher runs `claude -p --resume` |
 | SDK agent | **Native** — subscribes directly; messages become turns |
 | Claude Desktop | **Pull** — checks `inbox()` each turn |
+| Claude Code in an epic tab (`MIME_DELIVERY=tmux`) | **Typed** into its own tmux pane, for organizations that turn channels off |
 
 ---
 
@@ -96,7 +97,8 @@ start working. When done, they report back. A coordinator keeps track and summar
   "thread_id": "compose-spec",
   "sender": "planner",                 // STAMPED BY SERVER, never from body
   "recipient": "team/app/tasks",
-  "intent": "delegate",                // ask | delegate | report | needs_decision | done
+  "intent": "delegate",                // ask | delegate | report | needs_decision | done | blocked
+  "epic": "waf",                       // optional: the sender's epic, when started by `mime epic`
   "body": "Implement the compose timeline per docs/specs/compose.md",
   "refs": ["docs/specs/compose.md"],
   "status": "pending"                  // pending → delivered (acked) → handled

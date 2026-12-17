@@ -7,7 +7,7 @@ import { EVERYONE, findEnvelope, fromNotification, HUMAN, INTENTS, type Envelope
 
 export { EVERYONE, HUMAN, INTENTS, parsePush, type Envelope, type Intent } from "./envelope";
 
-export function envelope(input: { from: string; to: string; body: string; intent?: Intent; thread?: string }): Envelope {
+export function envelope(input: { from: string; to: string; body: string; intent?: Intent; thread?: string; epic?: string }): Envelope {
   return {
     id: randomUUID(),
     from: input.from,
@@ -16,6 +16,7 @@ export function envelope(input: { from: string; to: string; body: string; intent
     intent: input.intent && INTENTS.includes(input.intent) ? input.intent : "ask",
     body: input.body,
     ts: new Date().toISOString(),
+    ...(input.epic ? { epic: input.epic } : {}),
   };
 }
 

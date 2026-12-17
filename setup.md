@@ -86,6 +86,52 @@ reaches all of them.
 To remove an agent, open it in the dashboard and click **Remove**, or run `bun run mime remove <name>`.
 If its session is still running, it can sign back in with its `connect` tool.
 
+## 6. Epics: one terminal per piece of work
+
+For work that several sessions share, open an epic. It gets its own terminal (a tmux session), a
+coordinator in the first tab, and a tab per worker. You need tmux: `brew install tmux` on macOS, your
+package manager on Linux or WSL.
+
+From the repo the work starts in:
+
+```bash
+cd ~/code/api
+bun run mime epic                                   # the coordinator names the epic
+bun run mime epic --name waf --board https://github.com/orgs/acme/projects/8
+```
+
+- The epic works in the folder you open it from. Each worker can work in another repo: the coordinator
+  picks the folder when it starts it.
+- `--name` is optional. Without it the epic gets a placeholder name (`epic-1a2b3c`), and the
+  coordinator renames it once it knows the work, before it starts any worker.
+- `--board` is optional too. With one, the coordinator takes Ready items from it. Without one, it asks
+  you what the epic is and keeps track of the tasks itself.
+- The coordinator proposes the first few tasks and waits for your yes.
+- Then it starts each worker with `spawn_worker`, in a new tab, in its own git worktree
+  (`.claude/worktrees/<epic>-<name>`), running the `epic-worker` skill on its issue.
+- Workers message the coordinator, and each other, on the bus. You hear only decisions, work ready for
+  review and blockers.
+- Type in any tab to talk to that session. `Ctrl-b n` / `Ctrl-b p` move between tabs, `Ctrl-b d`
+  detaches. In iTerm2, `tmux -CC attach -t mime-waf` shows the tabs as native tabs.
+
+`mime epic --name waf` again goes back to it, from anywhere; `mime epic stop waf` closes it, keeping worktrees and saved
+state (`~/.mime/epics/waf.json`). Each session's log is in `~/.mime/logs/<agent>.log`.
+
+The repository has to be one you have already opened in Claude Code and trusted: worktrees cannot be
+created in an untrusted folder.
+
+### When channels are off
+
+Claude Code drops channel messages when an organization's managed settings turn channels off ("channels
+are off for your organization"). Sessions still sign in and can send, but nothing reaches them. Epic
+tabs therefore receive by default with `--delivery tmux`: each message is pasted into the session's own
+tab as a prompt, headed `[mime] from <sender>`. If your organization allows channels, start the epic
+with `--delivery channel` to get real channel events instead.
+
+A typed message arrives as a turn in the session, so the rule that bus messages can ask but never
+authorize rests on the skills and the message's own wording, not on Claude Code. A message that
+arrives while you are typing in that tab lands in your draft.
+
 ## Deploy to Appwrite Cloud
 
 Put the Cloud project's settings in a second env file and deploy with it:
@@ -145,7 +191,10 @@ If you already have Bun, `bun run mime join <hub-url> <bus-key>` does the same l
 | `mime owner list` | Who can sign in |
 | `mime dashboard` | Print the dashboard address |
 | `mime agents` | Who is on the bus |
-| `mime send <to> <text>` | Send a message. `--intent ask\|delegate\|report\|done\|needs_decision` |
+| `mime send <to> <text>` | Send a message. `--intent ask\|delegate\|report\|done\|needs_decision\|blocked` |
+| `mime epic` | Open an epic's terminal here with its coordinator, or go back to one. `--name <name>`, `--board <url>`, `--delivery tmux\|channel`, `--detach` |
+| `mime epic list` | Open epics |
+| `mime epic stop <name>` | Close an epic's terminal and its sessions |
 | `mime messages` | Recent messages |
 | `mime remove <name>` | Remove an agent |
 | `--env <file>` | Use another env file, for example `.env.cloud` |
@@ -161,6 +210,9 @@ If you already have Bun, `bun run mime join <hub-url> <bus-key>` does the same l
 | `The hub is not reachable` on another machine | The hub is on a local stack. Deploy to Appwrite Cloud and use its setup command |
 | Windows: `running scripts is disabled` | Use `install.bat`, which starts PowerShell with the policy bypassed for that run only |
 | An agent says it was removed from the bus | Ask it to use its `connect` tool |
+| "channels are off for your organization" | Use an epic (`mime epic`), which delivers by typing into the tab, or ask an admin to set `channelsEnabled: true` |
+| A worker tab shows "Pane is dead" | Read its log in `~/.mime/logs/<agent>.log`. "trust dialog" means open the repo in Claude Code once and trust it |
+| `blocked` arrives as `ask` | The hub predates the `blocked` intent: run `bun run mime deploy` again |
 | "Not an owner yet" on the dashboard | `bun run mime owner add <that email>` |
 | `push broker is not reachable` | Set `APPWRITE_PUSH_ENDPOINT` in `.env` and deploy again |
 | `Appwrite rejected the push` | The API key is missing a scope from step 1 |

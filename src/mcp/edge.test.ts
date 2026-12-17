@@ -1,0 +1,206 @@
+import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+
+// The edge runs as Claude Code would run it: a child process spoken to over MCP stdio. Everything it
+// touches is a scratch copy: its own HOME, its own tmux server, a stand-in `claude` on PATH that records
+// how it was launched, and an unreachable hub.
+const root = mkdtempSync(join(tmpdir(), "mime-edge-"));
+const bin = join(root, "bin");
+const launches = join(root, "launches");
+const repo = join(root, "repo");
+for (const dir of [bin, launches, repo]) mkdirSync(dir, { recursive: true });
+writeFileSync(
+  join(bin, "claude"),
+  `#!/bin/sh
+{ echo "cwd=$PWD"; for arg in "$@"; do echo "arg=$arg"; done; env | grep '^MIME_' | sort; } > "${launches}/.$MIME_AGENT"
+mv "${launches}/.$MIME_AGENT" "${launches}/$MIME_AGENT"
+exec sleep 300
+`,
+);
+chmodSync(join(bin, "claude"), 0o755);
+
+// A test run inside an epic tab inherits that tab's identity; none of it may reach the edges here.
+for (const key of Object.keys(process.env)) if (key.startsWith("MIME_") || key === "TMUX_PANE") delete process.env[key];
+process.env.HOME = join(root, "home");
+process.env.TMUX_TMPDIR = mkdtempSync(join(tmpdir(), "mime-tmux-"));
+process.env.PATH = `${bin}:${process.env.PATH}`;
+delete process.env.TMUX;
+const { writeEpic, readEpic } = await import("../lib/epics");
+const { closeEpic, closeTab, epicRunning, listTabs, openEpic } = await import("../lib/terminal");
+
+const EDGE = resolve(import.meta.dir, "edge.ts");
+const epic = "e1";
+const baseEnv = () => ({ ...(process.env as Record<string, string>), MIME_HUB: "http://127.0.0.1:9", MIME_KEY: "test" });
+
+const clients: Client[] = [];
+async function edge(env: Record<string, string>) {
+  const client = new Client({ name: "test", version: "0" });
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [EDGE], env: { ...baseEnv(), ...env } }));
+  clients.push(client);
+  return client;
+}
+const coordinator = () => edge({ MIME_EPIC: epic, MIME_ROLE: "coordinator", MIME_AGENT: "e1-coordinator" });
+const call = async (client: Client, name: string, args: Record<string, unknown> = {}) => {
+  const result = (await client.callTool({ name, arguments: args })) as { content: { text: string }[]; isError?: boolean };
+  return { text: result.content.map((part) => part.text).join("\n"), isError: result.isError === true };
+};
+const launched = async (agent: string) => {
+  const file = join(launches, agent);
+  for (let i = 0; i < 100 && !existsSync(file); i++) await Bun.sleep(50);
+  return readFileSync(file, "utf8");
+};
+
+beforeAll(() => {
+  writeEpic({ epic, repo, delivery: "tmux", createdAt: "2026-12-17T00:00:00.000Z", workers: {} });
+  openEpic(epic, { name: "coordinator", cwd: repo, command: ["sleep", "300"], env: {} });
+});
+
+afterEach(async () => {
+  await Promise.all(clients.splice(0).map((client) => client.close()));
+});
+
+afterAll(() => {
+  if (epicRunning(epic)) closeEpic(epic);
+  spawnSync("tmux", ["kill-server"], { env: process.env });
+});
+
+test("only an epic's coordinator gets the worker tools", async () => {
+  const names = async (client: Client) => (await client.listTools()).tools.map((tool) => tool.name);
+  const lead = await coordinator();
+  const worker = await edge({ MIME_EPIC: epic, MIME_ROLE: "worker", MIME_AGENT: "e1-w9" });
+  const plain = await edge({});
+
+  expect(await names(lead)).toEqual(["send", "agents", "set_name", "connect", "name_epic", "spawn_worker", "workers", "focus_worker", "close_worker"]);
+  expect(await names(worker)).toEqual(["send", "agents", "set_name", "connect"]);
+  expect(await names(plain)).toEqual(["send", "agents", "set_name", "connect"]);
+
+  // Calling a tool it was not given changes nothing either.
+  const refused = await call(worker, "spawn_worker", { name: "sneaky" });
+  expect(refused.isError).toBe(true);
+  expect(listTabs(epic).map((tab) => tab.name)).toEqual(["coordinator"]);
+});
+
+test("spawn_worker opens a tab running claude as a worker on its issue, in its own worktree", async () => {
+  const lead = await coordinator();
+  const result = await call(lead, "spawn_worker", { name: "w1", issue: "https://github.com/acme/api/issues/1" });
+  expect(result.isError).toBe(false);
+
+  expect(listTabs(epic).map((tab) => tab.name)).toEqual(["coordinator", "w1"]);
+  const launch = await launched("e1-w1");
+  expect(launch).toContain(`cwd=${repo}`);
+  expect(launch).toContain("arg=--dangerously-load-development-channels\narg=server:mister-mime");
+  expect(launch).toContain("arg=-w\narg=e1-w1");
+  expect(launch).toContain("arg=/mime:epic-worker https://github.com/acme/api/issues/1");
+  expect(launch).toContain("MIME_ROLE=worker");
+  expect(launch).toContain("MIME_EPIC=e1");
+  expect(launch).toContain("MIME_COORDINATOR=e1-coordinator");
+  expect(launch).toContain("MIME_DELIVERY=tmux");
+  expect(readEpic(epic)?.workers.w1).toMatchObject({ agent: "e1-w1", issue: "https://github.com/acme/api/issues/1", worktree: "e1-w1" });
+});
+
+test("a worker name already in use, or an invalid one, is refused without opening a tab", async () => {
+  const lead = await coordinator();
+  expect((await call(lead, "spawn_worker", { name: "w1" })).isError).toBe(true);
+  expect((await call(lead, "spawn_worker", { name: "Bad Name" })).isError).toBe(true);
+  expect((await call(lead, "spawn_worker", { name: "coordinator" })).isError).toBe(true);
+  expect(listTabs(epic).map((tab) => tab.name)).toEqual(["coordinator", "w1"]);
+});
+
+test("spawn_worker without a worktree or issue starts in the given folder with the given prompt", async () => {
+  const lead = await coordinator();
+  const other = mkdtempSync(join(root, "other-"));
+  await call(lead, "spawn_worker", { name: "w2", worktree: false, cwd: other, prompt: "say hi" });
+
+  const launch = await launched("e1-w2");
+  expect(launch).toContain(`cwd=${other}`);
+  expect(launch).not.toContain("arg=-w");
+  expect(launch).toContain("arg=say hi");
+  expect(readEpic(epic)?.workers.w2?.worktree).toBeUndefined();
+});
+
+test("workers, focus_worker and close_worker act on the epic's tabs", async () => {
+  const lead = await coordinator();
+  const listed = (await call(lead, "workers")).text;
+  expect(listed).toContain("coordinator (front): e1-coordinator, running");
+  expect(listed).toContain("w1: e1-w1, running, https://github.com/acme/api/issues/1");
+
+  await call(lead, "focus_worker", { name: "w1" });
+  expect(listTabs(epic).find((tab) => tab.active)?.name).toBe("w1");
+
+  expect((await call(lead, "close_worker", { name: "w2" })).isError).toBe(false);
+  expect(listTabs(epic).map((tab) => tab.name)).toEqual(["coordinator", "w1"]);
+  expect(readEpic(epic)?.workers.w2).toBeUndefined();
+
+  // The coordinator's own tab stays.
+  expect((await call(lead, "close_worker", { name: "coordinator" })).isError).toBe(true);
+  expect(listTabs(epic).some((tab) => tab.name === "coordinator")).toBe(true);
+});
+
+test("workers reports a worker whose tab was closed outside mime", async () => {
+  closeTab(epic, "w1");
+  const lead = await coordinator();
+  expect((await call(lead, "workers")).text).toContain("w1: tab closed outside mime");
+});
+
+// Starts the edge under a parent shell whose arguments do or do not carry -p, as `claude -p` would,
+// with the tmux delivery settings a nested run inherits from its tab. Returns the edge's log.
+async function nestedRun(printMode: boolean) {
+  const log = join(root, `nested-${printMode}.log`);
+  const child = Bun.spawn(["sh", "-c", '"$0" "$1"; true', process.execPath, EDGE, ...(printMode ? ["-p"] : [])], {
+    env: { ...baseEnv(), MIME_DELIVERY: "tmux", TMUX_PANE: "%999", MIME_AGENT: "e1-nested", MIME_LOG_FILE: log },
+    stdin: "pipe",
+    stdout: "ignore",
+    stderr: "ignore",
+  });
+  for (let i = 0; i < 100 && !(existsSync(log) && readFileSync(log, "utf8").length); i++) await Bun.sleep(50);
+  child.stdin.end();
+  child.kill();
+  return existsSync(log) ? readFileSync(log, "utf8") : "";
+}
+
+test("a claude -p run inside an epic tab stays off the bus, while an interactive one tries to join", async () => {
+  expect(await nestedRun(true)).toContain("stays off the bus");
+  expect(await nestedRun(false)).toContain("could not join the bus yet");
+});
+
+test("name_epic renames a placeholder epic's terminal and state before any worker starts", async () => {
+  writeEpic({ epic: "epic-abc123", repo, named: false, delivery: "tmux", createdAt: "2026-12-17T00:00:00.000Z", workers: {} });
+  openEpic("epic-abc123", { name: "coordinator", cwd: repo, command: ["sleep", "300"], env: {} });
+  const lead = await edge({ MIME_EPIC: "epic-abc123", MIME_ROLE: "coordinator", MIME_AGENT: "epic-abc123-coordinator" });
+
+  const renamed = await call(lead, "name_epic", { name: "sidebar" });
+  expect(renamed.text).toContain('The epic is now "sidebar"');
+  expect(epicRunning("epic-abc123")).toBe(false);
+  expect(listTabs("sidebar").map((tab) => tab.name)).toEqual(["coordinator"]);
+  expect(readEpic("epic-abc123")).toBeNull();
+  expect(readEpic("sidebar")).toMatchObject({ epic: "sidebar", named: true });
+
+  // The coordinator now acts on the renamed epic.
+  await call(lead, "spawn_worker", { name: "s1", worktree: false, prompt: "hi" });
+  expect(listTabs("sidebar").map((tab) => tab.name)).toEqual(["coordinator", "s1"]);
+  expect(await launched("sidebar-s1")).toContain("MIME_EPIC=sidebar");
+
+  // Workers carry the name, so it is fixed from here on.
+  const late = await call(lead, "name_epic", { name: "other" });
+  expect(late.isError).toBe(true);
+  expect(listTabs("sidebar").length).toBe(2);
+  closeEpic("sidebar");
+});
+
+test("name_epic refuses a name another epic already has", async () => {
+  writeEpic({ epic: "epic-def456", repo, named: false, delivery: "tmux", createdAt: "2026-12-17T00:00:00.000Z", workers: {} });
+  openEpic("epic-def456", { name: "coordinator", cwd: repo, command: ["sleep", "300"], env: {} });
+  const lead = await edge({ MIME_EPIC: "epic-def456", MIME_ROLE: "coordinator", MIME_AGENT: "epic-def456-coordinator" });
+
+  // "e1" is the epic the other tests use: saved and open.
+  const taken = await call(lead, "name_epic", { name: epic });
+  expect(taken.isError).toBe(true);
+  expect(epicRunning("epic-def456")).toBe(true);
+  expect(readEpic(epic)?.epic).toBe(epic);
+  closeEpic("epic-def456");
+});
