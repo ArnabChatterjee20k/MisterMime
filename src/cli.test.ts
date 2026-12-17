@@ -22,15 +22,16 @@ exec sleep 300
 );
 chmodSync(join(bin, "claude"), 0o755);
 
+// A test run inside an epic tab inherits that tab's identity; none of it may reach `mime` here.
+const inherited = Object.entries(process.env).filter(([key]) => !key.startsWith("MIME_") && key !== "TMUX_PANE" && key !== "TMUX");
 const env: Record<string, string> = {
-  ...(process.env as Record<string, string>),
+  ...(Object.fromEntries(inherited) as Record<string, string>),
   HOME: join(root, "home"),
   TMUX_TMPDIR: mkdtempSync(join(tmpdir(), "mime-tmux-")),
   PATH: `${bin}:${process.env.PATH}`,
   MIME_HUB: "http://127.0.0.1:9",
   MIME_KEY: "test",
 };
-delete env.TMUX;
 
 const CLI = resolve(import.meta.dir, "cli.ts");
 const mime = (...args: string[]) => {

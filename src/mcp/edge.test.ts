@@ -24,6 +24,8 @@ exec sleep 300
 );
 chmodSync(join(bin, "claude"), 0o755);
 
+// A test run inside an epic tab inherits that tab's identity; none of it may reach the edges here.
+for (const key of Object.keys(process.env)) if (key.startsWith("MIME_") || key === "TMUX_PANE") delete process.env[key];
 process.env.HOME = join(root, "home");
 process.env.TMUX_TMPDIR = mkdtempSync(join(tmpdir(), "mime-tmux-"));
 process.env.PATH = `${bin}:${process.env.PATH}`;
