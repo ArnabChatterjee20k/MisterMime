@@ -34,17 +34,27 @@ const log = (...args: unknown[]) => {
 
 const START_COMMAND = "claude --dangerously-load-development-channels server:mister-mime";
 
+// The parent `claude` process's arguments, or null when they can't be read.
+function parentArgs() {
+  try {
+    return execFileSync("ps", ["-o", "args=", "-p", String(process.ppid)], { encoding: "utf8" });
+  } catch {
+    return null;
+  }
+}
+
+const PARENT_ARGS = parentArgs();
+
+// A `claude -p` run is never on the bus, even inside an epic tab, where it inherits the tab's
+// environment: it would join under a second name and type into its parent's pane.
+const PRINT_MODE = PARENT_ARGS !== null && /(^|\s)(-p|--print)(\s|$)/.test(PARENT_ARGS);
+
 // Claude Code only delivers channel events to interactive sessions started with the channel flag. A
 // session without it would sign in, acknowledge messages and silently drop them, so it stays off the
 // bus. If the parent process can't be inspected, assume the channel is loaded.
 function channelLoaded() {
-  try {
-    const args = execFileSync("ps", ["-o", "args=", "-p", String(process.ppid)], { encoding: "utf8" });
-    if (/(^|\s)(-p|--print)(\s|$)/.test(args)) return false;
-    return /--(dangerously-load-development-)?channels[\s=][^\n]*server:mister-mime/.test(args);
-  } catch {
-    return true;
-  }
+  if (PARENT_ARGS === null) return true;
+  return /--(dangerously-load-development-)?channels[\s=][^\n]*server:mister-mime/.test(PARENT_ARGS);
 }
 
 const EPIC = process.env.MIME_EPIC || undefined;
@@ -54,7 +64,7 @@ const COORDINATOR = process.env.MIME_COORDINATOR;
 const PANE = process.env.MIME_DELIVERY === "tmux" ? process.env.TMUX_PANE : undefined;
 const IS_COORDINATOR = ROLE === "coordinator" && EPIC !== undefined;
 
-const ON_CHANNEL = PANE !== undefined || channelLoaded();
+const ON_CHANNEL = !PRINT_MODE && (PANE !== undefined || channelLoaded());
 const hub = new HubClient();
 let wantedName = process.env.MIME_AGENT ? toAgentName(process.env.MIME_AGENT) : defaultAgentName();
 
@@ -110,11 +120,17 @@ async function typeWhenFree(pane: string, message: Envelope) {
   typing = true;
   try {
     while (toType.length) {
-      if (paneIsAsking(pane)) {
-        await Bun.sleep(2000);
-        continue;
+      try {
+        if (paneIsAsking(pane)) {
+          await Bun.sleep(2000);
+          continue;
+        }
+        typeInto(pane, typed(toType[0]!));
+      } catch (error) {
+        log(`could not type ${toType[0]!.id} into ${pane}:`, error instanceof Error ? error.message : error);
       }
-      typeInto(pane, typed(toType.shift()!));
+      // Typed or failed, it leaves the queue, so one bad message never holds up the rest.
+      toType.shift();
     }
   } finally {
     typing = false;
