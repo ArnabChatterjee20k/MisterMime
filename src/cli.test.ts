@@ -128,3 +128,31 @@ test("mime epic without --name opens an epic under a placeholder name for the co
   expect(launch).toContain("arg=/mime:epic-coordinator");
   expect(launch).toContain(`MIME_EPIC=${name}`);
 });
+
+test("mime main opens the main agent in its own session, with no first prompt, outside the epic list", async () => {
+  const opened = mime("main", "--detach");
+  expect(opened.code).toBe(0);
+  expect(tmux("list-windows", "-t", "=mime-main", "-F", "#{window_name}")).toBe("main");
+  const launch = await launched("main");
+  expect(launch).toContain("MIME_ROLE=main");
+  expect(launch).toContain("MIME_DELIVERY=tmux");
+  expect(launch).toContain(`cwd=${repo}`);
+  expect(launch).not.toContain("arg=/mime:");
+  expect(mime("epic", "list").out).not.toContain("main");
+
+  // A second run opens no second main agent, and no epic may take its name.
+  expect(mime("main", "--detach").code).toBe(0);
+  expect(tmux("list-windows", "-t", "=mime-main", "-F", "#{window_name}")).toBe("main");
+  expect(mime("epic", "--name", "main", "--detach").code).toBe(1);
+});
+
+test("an epic the main agent started resumes with its brief, still reporting to the main agent", async () => {
+  const epicsDir = join(env.HOME!, ".mime", "epics");
+  writeFileSync(join(epicsDir, "lim.json"), JSON.stringify({ epic: "lim", repo, named: true, lead: "main", delivery: "tmux", createdAt: "2026-12-17T00:00:00.000Z", workers: {} }));
+  writeFileSync(join(epicsDir, "lim.brief.md"), "Goal: limits\n");
+
+  expect(mime("epic", "--name", "lim", "--detach").code).toBe(0);
+  const launch = await launched("lim-coordinator");
+  expect(launch).toContain(`arg=/mime:epic-coordinator ${join(epicsDir, "lim.brief.md")}`);
+  expect(launch).toContain("MIME_LEAD=main");
+});

@@ -31,7 +31,7 @@ process.env.TMUX_TMPDIR = mkdtempSync(join(tmpdir(), "mime-tmux-"));
 process.env.PATH = `${bin}:${process.env.PATH}`;
 delete process.env.TMUX;
 const { writeEpic, readEpic } = await import("../lib/epics");
-const { closeEpic, closeTab, epicRunning, listTabs, openEpic } = await import("../lib/terminal");
+const { closeEpic, closeTab, epicRunning, listEpics, listTabs, openEpic } = await import("../lib/terminal");
 
 const EDGE = resolve(import.meta.dir, "edge.ts");
 const epic = "e1";
@@ -69,20 +69,34 @@ afterAll(() => {
   spawnSync("tmux", ["kill-server"], { env: process.env });
 });
 
-test("only an epic's coordinator gets the worker tools", async () => {
+test("the main agent and plain sessions can start epics, a coordinator gets the worker tools, a worker neither", async () => {
   const names = async (client: Client) => (await client.listTools()).tools.map((tool) => tool.name);
   const lead = await coordinator();
+  const main = await edge({ MIME_ROLE: "main", MIME_AGENT: "main" });
   const worker = await edge({ MIME_EPIC: epic, MIME_ROLE: "worker", MIME_AGENT: "e1-w9" });
   const plain = await edge({});
 
+  expect(await names(main)).toEqual(["send", "agents", "set_name", "connect", "start_epic", "epics"]);
   expect(await names(lead)).toEqual(["send", "agents", "set_name", "connect", "name_epic", "spawn_worker", "workers", "focus_worker", "close_worker"]);
   expect(await names(worker)).toEqual(["send", "agents", "set_name", "connect"]);
-  expect(await names(plain)).toEqual(["send", "agents", "set_name", "connect"]);
+  expect(await names(plain)).toEqual(["send", "agents", "set_name", "connect", "start_epic", "epics"]);
 
   // Calling a tool it was not given changes nothing either.
-  const refused = await call(worker, "spawn_worker", { name: "sneaky" });
-  expect(refused.isError).toBe(true);
+  expect((await call(worker, "spawn_worker", { name: "sneaky" })).isError).toBe(true);
+  expect((await call(lead, "start_epic", { brief: "sneaky" })).isError).toBe(true);
+  expect((await call(main, "spawn_worker", { name: "sneaky" })).isError).toBe(true);
+  expect((await call(worker, "start_epic", { brief: "sneaky" })).isError).toBe(true);
   expect(listTabs(epic).map((tab) => tab.name)).toEqual(["coordinator"]);
+  expect(readEpic("sneaky")).toBeNull();
+});
+
+test("each session is told who it is and who it reports to", async () => {
+  const instructions = async (env: Record<string, string>) => (await edge(env)).getInstructions() ?? "";
+
+  expect(await instructions({ MIME_ROLE: "main", MIME_AGENT: "main" })).toContain("mime:handoff");
+  expect(await instructions({ MIME_EPIC: epic, MIME_ROLE: "coordinator", MIME_AGENT: "e1-coordinator", MIME_LEAD: "main" })).toContain('report to "main"');
+  expect(await instructions({ MIME_EPIC: epic, MIME_ROLE: "coordinator", MIME_AGENT: "e1-coordinator" })).toContain('report to the human ("you")');
+  expect(await instructions({ MIME_EPIC: epic, MIME_ROLE: "worker", MIME_AGENT: "e1-w9", MIME_COORDINATOR: "e1-coordinator" })).toContain('for coordinator "e1-coordinator"');
 });
 
 test("spawn_worker opens a tab running claude as a worker on its issue, in its own worktree", async () => {
@@ -168,6 +182,18 @@ test("a claude -p run inside an epic tab stays off the bus, while an interactive
   expect(await nestedRun(false)).toContain("could not join the bus yet");
 });
 
+test("a claude -p session cannot start epics, though an interactive one can", async () => {
+  const tools = async (printMode: boolean) => {
+    const client = new Client({ name: "test", version: "0" });
+    const args = ["-c", '"$0" "$1"; true', process.execPath, EDGE, ...(printMode ? ["-p"] : [])];
+    await client.connect(new StdioClientTransport({ command: "sh", args, env: baseEnv() }));
+    clients.push(client);
+    return (await client.listTools()).tools.map((tool) => tool.name);
+  };
+  expect(await tools(true)).not.toContain("start_epic");
+  expect(await tools(false)).toContain("start_epic");
+});
+
 test("name_epic renames a placeholder epic's terminal and state before any worker starts", async () => {
   writeEpic({ epic: "epic-abc123", repo, named: false, delivery: "tmux", createdAt: "2026-12-17T00:00:00.000Z", workers: {} });
   openEpic("epic-abc123", { name: "coordinator", cwd: repo, command: ["sleep", "300"], env: {} });
@@ -203,4 +229,54 @@ test("name_epic refuses a name another epic already has", async () => {
   expect(epicRunning("epic-def456")).toBe(true);
   expect(readEpic(epic)?.epic).toBe(epic);
   closeEpic("epic-def456");
+});
+
+test("start_epic opens an epic whose coordinator gets the brief and reports to the main agent", async () => {
+  const main = await edge({ MIME_ROLE: "main", MIME_AGENT: "main" });
+  const brief = "Goal: rate-limit the login route.\nDone when: 429 after 10 tries a minute.";
+  const started = await call(main, "start_epic", { brief, name: "limits", board: "https://github.com/orgs/acme/projects/8", cwd: repo });
+  expect(started.isError).toBe(false);
+  expect(started.text).toContain('"limits-coordinator" reports to you');
+
+  expect(listTabs("limits").map((tab) => tab.name)).toEqual(["coordinator"]);
+  const launch = await launched("limits-coordinator");
+  const file = join(process.env.HOME!, ".mime", "epics", "limits.brief.md");
+  expect(launch).toContain(`arg=/mime:epic-coordinator ${file}`);
+  expect(launch).toContain("MIME_ROLE=coordinator");
+  expect(launch).toContain("MIME_LEAD=main");
+  expect(launch).toContain(`cwd=${repo}`);
+  expect(readFileSync(file, "utf8")).toBe(`${brief}\n\nBoard: https://github.com/orgs/acme/projects/8\n`);
+  expect(readEpic("limits")).toMatchObject({ epic: "limits", repo, named: true, lead: "main", board: "https://github.com/orgs/acme/projects/8" });
+
+  expect((await call(main, "epics")).text).toContain('limits: coordinator "limits-coordinator", reports to "main"');
+  closeEpic("limits");
+});
+
+test("start_epic without a name opens a placeholder epic; without a brief, or on a taken name, it opens nothing", async () => {
+  const main = await edge({ MIME_ROLE: "main", MIME_AGENT: "main" });
+  const started = await call(main, "start_epic", { brief: "Tidy the README", cwd: repo });
+  const placeholder = started.text.match(/epic "(epic-[0-9a-f]{6})"/)?.[1];
+  expect(placeholder).toBeDefined();
+  expect(readEpic(placeholder!)).toMatchObject({ named: false, lead: "main" });
+  closeEpic(placeholder!);
+
+  const before = listEpics().length;
+  expect((await call(main, "start_epic", { name: "nobrief" })).isError).toBe(true);
+  const taken = await call(main, "start_epic", { brief: "again", name: epic });
+  expect(taken.isError).toBe(true);
+  expect(taken.text).toContain('send your brief to its coordinator "e1-coordinator"');
+  expect((await call(main, "start_epic", { brief: "x", name: "main" })).isError).toBe(true);
+  expect(listEpics().length).toBe(before);
+});
+
+test("an epic started from a plain session reports to the human, not to the session", async () => {
+  const plain = await edge({});
+  const started = await call(plain, "start_epic", { brief: "Move the rate limiter to the gateway", name: "handed", cwd: repo });
+  expect(started.text).toContain("reports to the human");
+
+  const launch = await launched("handed-coordinator");
+  expect(launch).toContain("MIME_ROLE=coordinator");
+  expect(launch).not.toContain("MIME_LEAD=");
+  expect(readEpic("handed")?.lead).toBeUndefined();
+  closeEpic("handed");
 });

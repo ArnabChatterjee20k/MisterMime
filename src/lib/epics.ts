@@ -8,9 +8,11 @@ import type { Launch } from "./terminal";
 
 // An epic is one piece of work with its own terminal (a tmux session): a coordinator tab and one tab
 // per worker. Its state is a small file, so a restarted coordinator knows what it started.
+// The main agent, where the human discusses and decides, has a tmux session of its own (`mime-main`)
+// and hands decisions to coordinators; a coordinator it started reports back to it.
 
 export type Delivery = "channel" | "tmux";
-export type Role = "coordinator" | "worker";
+export type Role = "main" | "coordinator" | "worker";
 
 export type Worker = { agent: string; issue?: string; worktree?: string; startedAt: string };
 
@@ -20,12 +22,16 @@ export type Epic = {
   // False while the epic has the placeholder name it was opened with; the coordinator names it.
   named?: boolean;
   board?: string;
+  // The agent the coordinator reports to: the main agent that started the epic. None means the human.
+  lead?: string;
   delivery: Delivery;
   createdAt: string;
   workers: Record<string, Worker>;
 };
 
 export const COORDINATOR_TAB = "coordinator";
+// The main agent's tmux session is `mime-main`, so no epic may be called "main".
+export const MAIN = "main";
 
 // The plugin with the epic skills, loaded into every session an epic starts with --plugin-dir.
 export const PLUGIN_DIR = resolve(import.meta.dir, "../../plugin");
@@ -36,7 +42,9 @@ const EPIC_NAME = /^[a-z0-9][a-z0-9-]{0,15}$/;
 const TAB_NAME = /^[a-z0-9][a-z0-9-]{0,14}$/;
 
 export function assertEpicName(name: string) {
-  if (!EPIC_NAME.test(name)) throw new Error(`Invalid epic name "${name}": lowercase letters, digits or -, at most 16`);
+  if (!EPIC_NAME.test(name) || name === MAIN) {
+    throw new Error(`Invalid epic name "${name}": lowercase letters, digits or -, at most 16, not "${MAIN}"`);
+  }
 }
 
 export function assertTabName(name: string) {
@@ -55,6 +63,14 @@ export const agentFor = (epic: string, tab: string) => toAgentName(`${epic}-${ta
 const home = () => join(process.env.HOME || homedir(), ".mime");
 const fileFor = (epic: string) => join(home(), "epics", `${epic}.json`);
 export const logFor = (agent: string) => join(home(), "logs", `${agent}.log`);
+// What the main agent handed the coordinator, passed to it as a file so its size never matters.
+export const briefFor = (epic: string) => join(home(), "epics", `${epic}.brief.md`);
+
+export function writeBrief(epic: string, brief: string) {
+  mkdirSync(join(home(), "epics"), { recursive: true });
+  writeFileSync(briefFor(epic), brief.trim() + "\n");
+  return briefFor(epic);
+}
 
 export function readEpic(epic: string): Epic | null {
   try {
@@ -83,6 +99,12 @@ export function renameEpicState(from: string, to: string) {
   if (!state) throw new Error(`No saved state for epic "${from}".`);
   writeEpic({ ...state, epic: to, named: true });
   rmSync(fileFor(from), { force: true });
+  try {
+    writeFileSync(briefFor(to), readFileSync(briefFor(from)));
+    rmSync(briefFor(from), { force: true });
+  } catch {
+    // No brief: the epic was opened by hand.
+  }
 }
 
 // The command and environment for one session of an epic. The session joins the bus under its agent
@@ -90,13 +112,33 @@ export function renameEpicState(from: string, to: string) {
 export function sessionLaunch(input: {
   epic: string;
   tab: string;
-  role: Role;
+  role: Exclude<Role, "main">;
   cwd: string;
   delivery: Delivery;
   prompt?: string;
   worktree?: string;
+  lead?: string;
 }): Launch {
   const agent = agentFor(input.epic, input.tab);
+  const env: Record<string, string> = {
+    MIME_EPIC: input.epic,
+    MIME_COORDINATOR: agentFor(input.epic, COORDINATOR_TAB),
+  };
+  if (input.lead) env.MIME_LEAD = input.lead;
+  return launchAs(agent, input.role, input, env);
+}
+
+// The main agent's session: no epic, no first prompt; the human starts the conversation.
+export function mainLaunch(input: { agent: string; cwd: string }): Launch {
+  return launchAs(input.agent, "main", { tab: MAIN, cwd: input.cwd, delivery: "tmux" }, {});
+}
+
+function launchAs(
+  agent: string,
+  role: Role,
+  input: { tab: string; cwd: string; delivery: Delivery; prompt?: string; worktree?: string },
+  env: Record<string, string>,
+): Launch {
   mkdirSync(join(home(), "logs"), { recursive: true });
   const command = ["claude", "--dangerously-load-development-channels", `server:${SERVER}`, "--plugin-dir", PLUGIN_DIR, "-n", agent];
   if (input.worktree) command.push("-w", input.worktree);
@@ -105,13 +147,6 @@ export function sessionLaunch(input: {
     name: input.tab,
     cwd: input.cwd,
     command,
-    env: {
-      MIME_AGENT: agent,
-      MIME_EPIC: input.epic,
-      MIME_ROLE: input.role,
-      MIME_DELIVERY: input.delivery,
-      MIME_COORDINATOR: agentFor(input.epic, COORDINATOR_TAB),
-      MIME_LOG_FILE: logFor(agent),
-    },
+    env: { ...env, MIME_AGENT: agent, MIME_ROLE: role, MIME_DELIVERY: input.delivery, MIME_LOG_FILE: logFor(agent) },
   };
 }

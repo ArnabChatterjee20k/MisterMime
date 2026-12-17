@@ -1,7 +1,9 @@
 #!/usr/bin/env bun
 import { resolve } from "node:path";
 import { deploy } from "./deploy";
-import { assertEpicName, COORDINATOR_TAB, type Delivery, type Epic, placeholderName, readEpic, sessionLaunch, SKILL, writeEpic } from "./lib/epics";
+import { existsSync } from "node:fs";
+import { toAgentName } from "./lib/agents";
+import { assertEpicName, briefFor, COORDINATOR_TAB, type Delivery, type Epic, MAIN, mainLaunch, placeholderName, readEpic, sessionLaunch, SKILL, writeEpic } from "./lib/epics";
 import { addOwner, listOwners, removeOwner } from "./lib/agents";
 import { serverClient } from "./lib/appwrite";
 import { hubConfig, readConfig, registerMcp, runClaude, SERVER } from "./lib/config";
@@ -27,6 +29,9 @@ const USAGE = `mime: talk to the MisterMime hub
   mime send <to> <text...>        send as you ("*" for everyone); --intent ask|delegate|report|done|needs_decision|blocked
   mime messages                   recent message history
   mime remove <name>              remove an agent (a running session can sign in again with its connect tool)
+  mime main [--name <agent>] [--detach]
+                                  open the main agent here, in its own tmux session: discuss with it, and it
+                                  hands what you decide to epic coordinators
   mime epic [--name <name>] [--board <url>] [--delivery tmux|channel] [--detach]
                                   open an epic's terminal (tmux) here, with its coordinator, or go back to it.
                                   Without --name the coordinator names the epic once it knows the work
@@ -180,6 +185,19 @@ try {
       }
       break;
     }
+    case "main": {
+      const agent = toAgentName(takeFlag("name") ?? MAIN);
+      const detach = takeSwitch("detach");
+      if (!epicRunning(MAIN)) {
+        checkClaudeVersion();
+        hubConfig();
+        openEpic(MAIN, mainLaunch({ agent, cwd: process.cwd() }));
+        console.log(`Opened the main agent "${agent}" in ${process.cwd()}.`);
+      }
+      if (detach) console.log(`Attach with: tmux attach -t mime-${MAIN}`);
+      else attachEpic(MAIN);
+      break;
+    }
     case "epic": {
       const board = takeFlag("board");
       const given = takeFlag("name");
@@ -215,13 +233,16 @@ try {
           repo: saved?.repo ?? process.cwd(),
           named: given !== undefined,
           board: board ?? saved?.board,
+          lead: saved?.lead,
           delivery: (delivery as Delivery | undefined) ?? saved?.delivery ?? "tmux",
           createdAt: saved?.createdAt ?? new Date().toISOString(),
           workers: saved?.workers ?? {},
         };
         writeEpic(state);
-        const prompt = `${SKILL.coordinator} ${state.board ?? ""}`.trim();
-        openEpic(name, sessionLaunch({ epic: name, tab: COORDINATOR_TAB, role: "coordinator", cwd: state.repo, delivery: state.delivery, prompt }));
+        // A resumed epic that main started gets its brief again, and still reports to main.
+        const brief = existsSync(briefFor(name)) ? briefFor(name) : undefined;
+        const prompt = `${SKILL.coordinator} ${board ?? brief ?? state.board ?? ""}`.trim();
+        openEpic(name, sessionLaunch({ epic: name, tab: COORDINATOR_TAB, role: "coordinator", cwd: state.repo, delivery: state.delivery, prompt, lead: state.lead }));
         console.log(`Opened epic "${name}" in ${state.repo} with its coordinator${saved ? " (resumed from saved state)" : ""}.`);
       }
       if (detach) console.log(`Attach with: tmux attach -t mime-${name}   (iTerm2 native tabs: tmux -CC attach -t mime-${name})`);

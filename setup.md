@@ -86,7 +86,27 @@ reaches all of them.
 To remove an agent, open it in the dashboard and click **Remove**, or run `bun run mime remove <name>`.
 If its session is still running, it can sign back in with its `connect` tool.
 
-## 6. Epics: one terminal per piece of work
+## 6. Main agent, coordinators and workers
+
+```bash
+cd ~/code/api
+bun run mime main
+```
+
+- **Main agent:** a clean space to discuss and decide. It does no work itself.
+- **Handing off:** when you decide, or say "send it", it writes a brief and starts an epic (`start_epic`), or sends the brief to a running epic's coordinator.
+- **Coordinator:** splits the work, starts the workers, and reports back to main: only decisions needed, work ready for review, and blockers. Main passes those on to you.
+- **Workers:** one task each, in their own worktree, reporting to their coordinator.
+
+Each runs in tmux, so bus messages reach it even where channels are off. `Ctrl-b s` switches between the main session and the epics. You can type in any tab.
+
+### From a session you already have
+
+Copy `plugin/skills/distribute` to `~/.claude/skills/distribute`. Then, in any Claude Code session, `/distribute` writes a brief of the session's work and starts an epic for it with `start_epic`. That epic's coordinator reports to you, in its tab and on the dashboard: a plain session may not receive bus messages.
+
+## 7. Epics: one terminal per piece of work
+
+You can also open an epic yourself, without the main agent. Its coordinator then reports to you.
 
 For work that several sessions share, open an epic. It gets its own terminal (a tmux session), a
 coordinator in the first tab, and a tab per worker. You need tmux: `brew install tmux` on macOS, your
@@ -192,6 +212,7 @@ If you already have Bun, `bun run mime join <hub-url> <bus-key>` does the same l
 | `mime dashboard` | Print the dashboard address |
 | `mime agents` | Who is on the bus |
 | `mime send <to> <text>` | Send a message. `--intent ask\|delegate\|report\|done\|needs_decision\|blocked` |
+| `mime main` | Open the main agent here, in its own tmux session. `--name <agent>`, `--detach` |
 | `mime epic` | Open an epic's terminal here with its coordinator, or go back to one. `--name <name>`, `--board <url>`, `--delivery tmux\|channel`, `--detach` |
 | `mime epic list` | Open epics |
 | `mime epic stop <name>` | Close an epic's terminal and its sessions |
