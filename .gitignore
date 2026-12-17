@@ -19,3 +19,6 @@ build/
 .env
 .env.*
 !.env.example
+
+# Worktrees Claude Code creates for epic workers (claude -w)
+.claude/worktrees/
