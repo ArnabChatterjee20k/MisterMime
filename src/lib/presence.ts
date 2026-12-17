@@ -4,7 +4,9 @@ import { nameFor, userIdFor } from "./agents";
 
 export type PresenceStatus = "online" | "idle" | "working";
 
-export type PresenceMeta = { harness: string; cwd: string; pid: number; epic?: string };
+export type EpicRole = "coordinator" | "worker";
+
+export type PresenceMeta = { harness: string; cwd: string; pid: number; epic?: string; role?: EpicRole };
 
 export type PresenceEntry = { name: string; status: string; meta: Partial<PresenceMeta>; updatedAt: string };
 

@@ -1,5 +1,6 @@
 import type { AgentStatus } from "../../lib/hub-client";
 import type { Envelope, Intent } from "../../lib/messages";
+import type { EpicRole } from "../../lib/presence";
 import type { RobotStatus } from "./components/Robot";
 
 export const YOU = "you";
@@ -114,4 +115,32 @@ export function talkingPairs(messages: Envelope[], now: number) {
 
 export function pluralize(count: number, one: string, many = `${one}s`) {
   return `${count} ${count === 1 ? one : many}`;
+}
+
+export type EpicMember = { agent: AgentStatus; role: EpicRole | null };
+export type EpicGroup = { epic: string; members: EpicMember[] };
+
+const ROLE_ORDER = (role: EpicRole | null) => (role === "coordinator" ? 0 : role === "worker" ? 1 : 2);
+
+// Agents that publish an epic in their presence go into that epic's section, its coordinator first,
+// then its workers; everyone else stays in the plain list. Only agents passed in are placed, so an
+// epic whose agents are all gone has no section.
+export function groupByEpic(agents: AgentStatus[]): { epics: EpicGroup[]; rest: AgentStatus[] } {
+  const epics = new Map<string, EpicMember[]>();
+  const rest: AgentStatus[] = [];
+  for (const agent of agents) {
+    const meta = agent.presence?.meta;
+    const epic = typeof meta?.epic === "string" && meta.epic ? meta.epic : undefined;
+    if (!epic) {
+      rest.push(agent);
+      continue;
+    }
+    const role = meta?.role === "coordinator" || meta?.role === "worker" ? meta.role : null;
+    epics.set(epic, [...(epics.get(epic) ?? []), { agent, role }]);
+  }
+  const groups = [...epics].map(([epic, members]) => ({
+    epic,
+    members: members.sort((a, b) => ROLE_ORDER(a.role) - ROLE_ORDER(b.role) || a.agent.name.localeCompare(b.agent.name)),
+  }));
+  return { epics: groups.sort((a, b) => a.epic.localeCompare(b.epic)), rest };
 }
