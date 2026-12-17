@@ -100,6 +100,10 @@ bun run mime main
 
 Each runs in tmux, so bus messages reach it even where channels are off. `Ctrl-b s` switches between the main session and the epics. You can type in any tab.
 
+### From a session you already have
+
+Copy `plugin/skills/distribute` to `~/.claude/skills/distribute`. Then, in any Claude Code session, `/distribute` writes a brief of the session's work and starts an epic for it with `start_epic`. That epic's coordinator reports to you, in its tab and on the dashboard: a plain session may not receive bus messages.
+
 ## 7. Epics: one terminal per piece of work
 
 You can also open an epic yourself, without the main agent. Its coordinator then reports to you.

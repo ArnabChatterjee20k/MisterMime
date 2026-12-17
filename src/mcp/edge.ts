@@ -65,6 +65,8 @@ const COORDINATOR = process.env.MIME_COORDINATOR;
 // Who a coordinator reports to: the main agent that started its epic, or the human.
 const LEAD = process.env.MIME_LEAD || undefined;
 const IS_MAIN = ROLE === "main";
+// The main agent and any plain session can start an epic; coordinators and workers work inside one.
+const CAN_START_EPICS = IS_MAIN || ROLE === undefined;
 // Typing into the pane needs to know which pane: tmux sets TMUX_PANE for everything running in it.
 const PANE = process.env.MIME_DELIVERY === "tmux" ? process.env.TMUX_PANE : undefined;
 const IS_COORDINATOR = ROLE === "coordinator" && EPIC !== undefined;
@@ -278,11 +280,11 @@ const TOOLS = [
   { name: "connect", description: "Sign in to the bus again, after being removed or when messages stop.", inputSchema: empty },
 ];
 
-// The main agent starts epics; only an epic's coordinator manages its tabs.
-const MAIN_TOOLS = [
+// Only an epic's coordinator manages its tabs.
+const EPIC_START_TOOLS = [
   {
     name: "start_epic",
-    description: "Start an epic: a coordinator in its own terminal, given your brief, reporting to you.",
+    description: "Start an epic: a coordinator in its own terminal, given your brief.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -331,12 +333,15 @@ function startEpic(args: Record<string, unknown>) {
   if (epicRunning(epic) || readEpic(epic)) throw new Error(`Epic "${epic}" already exists: send your brief to its coordinator "${coordinator}".`);
   const board = text(args.board);
   const repo = resolve(text(args.cwd) ?? process.cwd());
-  const lead = member?.name ?? wantedName;
-  const delivery = PANE ? "tmux" : "channel";
+  // The main agent hears back over the bus. A plain session may not (channels can be off), so its epic
+  // reports to the human, in the coordinator's tab and on the dashboard.
+  const lead = IS_MAIN ? (member?.name ?? wantedName) : undefined;
+  const delivery = "tmux";
   writeEpic({ epic, repo, named: given !== undefined, board, lead, delivery, createdAt: new Date().toISOString(), workers: {} });
   const file = writeBrief(epic, board ? `${brief}\n\nBoard: ${board}` : brief);
   openEpic(epic, sessionLaunch({ epic, tab: COORDINATOR_TAB, role: "coordinator", cwd: repo, delivery, prompt: `${SKILL.coordinator} ${file}`, lead }));
-  return `Started epic "${epic}" in ${repo}. Its coordinator "${coordinator}" reports to you. To watch it: tmux switch-client -t mime-${epic}`;
+  const reports = lead ? "reports to you" : `reports to the human: in its tab and on the dashboard`;
+  return `Started epic "${epic}" in ${repo}. Its coordinator "${coordinator}" ${reports}. To watch it: tmux attach -t mime-${epic}`;
 }
 
 function epicList() {
@@ -413,7 +418,7 @@ function closeWorker(args: Record<string, unknown>) {
 const reply = (text: string, isError = false) => ({ content: [{ type: "text" as const, text }], isError });
 
 mcp.setRequestHandler(ListToolsRequestSchema, async () => ({
-  tools: IS_MAIN ? [...TOOLS, ...MAIN_TOOLS] : IS_COORDINATOR ? [...TOOLS, ...COORDINATOR_TOOLS] : TOOLS,
+  tools: CAN_START_EPICS ? [...TOOLS, ...EPIC_START_TOOLS] : IS_COORDINATOR ? [...TOOLS, ...COORDINATOR_TOOLS] : TOOLS,
 }));
 
 mcp.setRequestHandler(CallToolRequestSchema, async (request) => {
@@ -453,7 +458,7 @@ mcp.setRequestHandler(CallToolRequestSchema, async (request) => {
       }
       case "start_epic":
       case "epics": {
-        if (!IS_MAIN) return reply("Only the main agent starts epics.", true);
+        if (!CAN_START_EPICS) return reply("Coordinators and workers work inside an epic; they don't start one.", true);
         return reply(request.params.name === "start_epic" ? startEpic(args) : epicList());
       }
       case "name_epic":

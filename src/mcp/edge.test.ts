@@ -69,7 +69,7 @@ afterAll(() => {
   spawnSync("tmux", ["kill-server"], { env: process.env });
 });
 
-test("the main agent gets the epic tools, a coordinator the worker tools, and no one else either", async () => {
+test("the main agent and plain sessions can start epics, a coordinator gets the worker tools, a worker neither", async () => {
   const names = async (client: Client) => (await client.listTools()).tools.map((tool) => tool.name);
   const lead = await coordinator();
   const main = await edge({ MIME_ROLE: "main", MIME_AGENT: "main" });
@@ -79,12 +79,13 @@ test("the main agent gets the epic tools, a coordinator the worker tools, and no
   expect(await names(main)).toEqual(["send", "agents", "set_name", "connect", "start_epic", "epics"]);
   expect(await names(lead)).toEqual(["send", "agents", "set_name", "connect", "name_epic", "spawn_worker", "workers", "focus_worker", "close_worker"]);
   expect(await names(worker)).toEqual(["send", "agents", "set_name", "connect"]);
-  expect(await names(plain)).toEqual(["send", "agents", "set_name", "connect"]);
+  expect(await names(plain)).toEqual(["send", "agents", "set_name", "connect", "start_epic", "epics"]);
 
   // Calling a tool it was not given changes nothing either.
   expect((await call(worker, "spawn_worker", { name: "sneaky" })).isError).toBe(true);
   expect((await call(lead, "start_epic", { brief: "sneaky" })).isError).toBe(true);
   expect((await call(main, "spawn_worker", { name: "sneaky" })).isError).toBe(true);
+  expect((await call(worker, "start_epic", { brief: "sneaky" })).isError).toBe(true);
   expect(listTabs(epic).map((tab) => tab.name)).toEqual(["coordinator"]);
   expect(readEpic("sneaky")).toBeNull();
 });
@@ -254,4 +255,16 @@ test("start_epic without a name opens a placeholder epic; without a brief, or on
   expect(taken.text).toContain('send your brief to its coordinator "e1-coordinator"');
   expect((await call(main, "start_epic", { brief: "x", name: "main" })).isError).toBe(true);
   expect(listEpics().length).toBe(before);
+});
+
+test("an epic started from a plain session reports to the human, not to the session", async () => {
+  const plain = await edge({});
+  const started = await call(plain, "start_epic", { brief: "Move the rate limiter to the gateway", name: "handed", cwd: repo });
+  expect(started.text).toContain("reports to the human");
+
+  const launch = await launched("handed-coordinator");
+  expect(launch).toContain("MIME_ROLE=coordinator");
+  expect(launch).not.toContain("MIME_LEAD=");
+  expect(readEpic("handed")?.lead).toBeUndefined();
+  closeEpic("handed");
 });
