@@ -91,7 +91,8 @@ export function listEpics() {
   return result.stdout
     .trim()
     .split("\n")
-    .filter((line) => line.startsWith("mime-"))
+    // mime-main is the main agent's session, not an epic.
+    .filter((line) => line.startsWith("mime-") && !line.startsWith("mime-main\t"))
     .map((line) => {
       const [session = "", tabs = "0", attached = "0"] = line.split("\t");
       return { epic: session.slice("mime-".length), tabs: Number(tabs), attached: attached !== "0" };
