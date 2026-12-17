@@ -1,0 +1,47 @@
+import { expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+// State goes under $HOME/.mime, so point HOME at a scratch folder before loading the module.
+process.env.HOME = mkdtempSync(join(tmpdir(), "mime-home-"));
+const { agentFor, assertEpicName, assertTabName, readEpic, sessionLaunch, updateEpic, writeEpic } = await import("./epics");
+
+test("epic and worker names always make a valid agent name", () => {
+  const epic = "a".repeat(16);
+  const tab = "b".repeat(15);
+  assertEpicName(epic);
+  assertTabName(tab);
+  expect(agentFor(epic, tab)).toBe(`${epic}-${tab}`);
+  expect(() => assertEpicName("a".repeat(17))).toThrow();
+  expect(() => assertTabName("coordinator")).toThrow();
+  expect(() => assertTabName("Has Space")).toThrow();
+});
+
+test("a worker is launched on the bus with its epic, role, coordinator and worktree", () => {
+  const launch = sessionLaunch({ epic: "waf", tab: "8569", role: "worker", cwd: "/repo", delivery: "tmux", prompt: "/mime:epic-worker https://x/1", worktree: "waf-8569" });
+
+  expect(launch.name).toBe("8569");
+  expect(launch.cwd).toBe("/repo");
+  expect(launch.command.slice(0, 3)).toEqual(["claude", "--dangerously-load-development-channels", "server:mister-mime"]);
+  expect(launch.command).toContain("--plugin-dir");
+  expect(launch.command.slice(-3)).toEqual(["-w", "waf-8569", "/mime:epic-worker https://x/1"]);
+  expect(launch.env).toMatchObject({
+    MIME_AGENT: "waf-8569",
+    MIME_EPIC: "waf",
+    MIME_ROLE: "worker",
+    MIME_DELIVERY: "tmux",
+    MIME_COORDINATOR: "waf-coordinator",
+  });
+});
+
+test("epic state survives a restart and records workers", () => {
+  writeEpic({ epic: "waf", repo: "/repo", delivery: "tmux", createdAt: "2026-12-17T00:00:00.000Z", workers: {} });
+  updateEpic("waf", (state) => {
+    state.workers["8569"] = { agent: "waf-8569", issue: "https://x/1", worktree: "waf-8569", startedAt: "2026-12-17T00:00:01.000Z" };
+  });
+
+  expect(readEpic("waf")?.workers["8569"]?.agent).toBe("waf-8569");
+  expect(readEpic("nope")).toBeNull();
+  expect(() => updateEpic("nope", () => {})).toThrow('No saved state for epic "nope"');
+});
