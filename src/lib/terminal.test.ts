@@ -7,8 +7,8 @@ const epic = `test${process.pid}`;
 const launch = (name: string, command: string[]) => ({ name, cwd: process.cwd(), command, env: { MIME_TEST: "1" } });
 
 const capture = (pane: string) => spawnSync("tmux", ["capture-pane", "-p", "-t", pane], { encoding: "utf8" }).stdout;
-const until = async (check: () => boolean) => {
-  for (let i = 0; i < 50 && !check(); i++) await Bun.sleep(50);
+const until = async (check: () => boolean, tries = 50) => {
+  for (let i = 0; i < tries && !check(); i++) await Bun.sleep(50);
 };
 
 afterAll(() => {
@@ -52,6 +52,16 @@ test("a typed message arrives whole, with its newlines and quotes, and is submit
   await until(() => capture(pane).split(`it's "two" lines`).length > 2);
   expect(capture(pane)).toContain("[mime] from w2 (ask):");
   expect(capture(pane).split(`it's "two" lines`).length).toBeGreaterThan(2);
+});
+
+test("a message longer than a tmux command line is typed whole", { timeout: 15000 }, async () => {
+  openTab(epic, launch("long", ["cat"]));
+  const pane = listTabs(epic).find((tab) => tab.name === "long")!.pane;
+  // 20 KB, past tmux's ~16 KB command limit, in short lines so the terminal's line limit is not what
+  // is tested. A terminal takes a few seconds to echo that much.
+  typeInto(pane, `${"x".repeat(79)}\n`.repeat(250) + "end-of-brief");
+  await until(() => capture(pane).split("end-of-brief").length > 2, 200);
+  expect(capture(pane).split("end-of-brief").length).toBeGreaterThan(2);
 });
 
 test("control characters in a message never reach the pane as key presses", async () => {

@@ -118,7 +118,9 @@ const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
 // paneIsAsking first.
 export function typeInto(pane: string, text: string) {
   const buffer = `mime-${process.pid}-${Date.now()}`;
-  must(["set-buffer", "-b", buffer, "--", text.replace(CONTROL, "")]);
+  // From stdin: tmux refuses a command line over about 16 KB, and a worker's brief can be longer.
+  const loaded = spawnSync("tmux", ["load-buffer", "-b", buffer, "-"], { input: text.replace(CONTROL, ""), encoding: "utf8" });
+  if (loaded.error || loaded.status !== 0) throw new Error(`tmux load-buffer failed: ${loaded.stderr?.trim() || loaded.error?.message}`);
   must(["paste-buffer", "-p", "-d", "-b", buffer, "-t", pane]);
   must(["send-keys", "-t", pane, "Enter"]);
 }
