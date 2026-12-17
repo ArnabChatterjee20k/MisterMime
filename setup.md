@@ -92,11 +92,21 @@ For work that several sessions share, open an epic. It gets its own terminal (a 
 coordinator in the first tab, and a tab per worker. You need tmux: `brew install tmux` on macOS, your
 package manager on Linux or WSL.
 
+From the repo the work starts in:
+
 ```bash
-bun run mime epic waf --board https://github.com/orgs/acme/projects/8 --repo ~/code/api
+cd ~/code/api
+bun run mime epic                                   # the coordinator names the epic
+bun run mime epic --name waf --board https://github.com/orgs/acme/projects/8
 ```
 
-- The coordinator reads the board, proposes the first few issues and waits for your yes.
+- The epic works in the folder you open it from. Each worker can work in another repo: the coordinator
+  picks the folder when it starts it.
+- `--name` is optional. Without it the epic gets a placeholder name (`epic-1a2b3c`), and the
+  coordinator renames it once it knows the work, before it starts any worker.
+- `--board` is optional too. With one, the coordinator takes Ready items from it. Without one, it asks
+  you what the epic is and keeps track of the tasks itself.
+- The coordinator proposes the first few tasks and waits for your yes.
 - Then it starts each worker with `spawn_worker`, in a new tab, in its own git worktree
   (`.claude/worktrees/<epic>-<name>`), running the `epic-worker` skill on its issue.
 - Workers message the coordinator, and each other, on the bus. You hear only decisions, work ready for
@@ -104,7 +114,7 @@ bun run mime epic waf --board https://github.com/orgs/acme/projects/8 --repo ~/c
 - Type in any tab to talk to that session. `Ctrl-b n` / `Ctrl-b p` move between tabs, `Ctrl-b d`
   detaches. In iTerm2, `tmux -CC attach -t mime-waf` shows the tabs as native tabs.
 
-`mime epic waf` again goes back to it; `mime epic stop waf` closes it, keeping worktrees and saved
+`mime epic --name waf` again goes back to it, from anywhere; `mime epic stop waf` closes it, keeping worktrees and saved
 state (`~/.mime/epics/waf.json`). Each session's log is in `~/.mime/logs/<agent>.log`.
 
 The repository has to be one you have already opened in Claude Code and trusted: worktrees cannot be
@@ -182,7 +192,7 @@ If you already have Bun, `bun run mime join <hub-url> <bus-key>` does the same l
 | `mime dashboard` | Print the dashboard address |
 | `mime agents` | Who is on the bus |
 | `mime send <to> <text>` | Send a message. `--intent ask\|delegate\|report\|done\|needs_decision\|blocked` |
-| `mime epic <name>` | Open an epic's terminal with its coordinator, or go back to it. `--board <url>`, `--repo <dir>`, `--delivery tmux\|channel`, `--detach` |
+| `mime epic` | Open an epic's terminal here with its coordinator, or go back to one. `--name <name>`, `--board <url>`, `--delivery tmux\|channel`, `--detach` |
 | `mime epic list` | Open epics |
 | `mime epic stop <name>` | Close an epic's terminal and its sessions |
 | `mime messages` | Recent messages |

@@ -10,19 +10,28 @@ You coordinate one epic. The human started you with `mime epic`, and this termin
 epic: you are in the first tab, and every worker you start gets a tab of its own. The bus is for agents;
 the human types in whichever tab they want.
 
-Your tools, beside `send` and `agents`: `spawn_worker`, `workers`, `focus_worker` and `close_worker`.
+Your tools, beside `send` and `agents`: `name_epic`, `spawn_worker`, `workers`, `focus_worker` and
+`close_worker`.
 
 ## Start
 
-1. Find the work. The argument is a GitHub Project board, an epic issue, or nothing.
+The epic works in the folder it was opened from. A worker can work elsewhere: `spawn_worker` takes a
+`cwd`.
+
+1. **Find the work.** The argument is a GitHub Project board, an epic issue, or nothing.
    - Board: `gh project item-list <n> --owner <owner> --format json`, then the Ready items.
    - Epic issue: its sub-issues (`gh issue view <url>` plus `gh api` for sub-issues).
-   - Nothing: ask the human what the epic is and where its issues live.
-2. Propose the first batch to the human, in the tab: at most 3 issues, one line each saying why now.
+   - Nothing: ask the human what the epic is. Without a board you keep track yourself: the list of
+     tasks, who works on each, and its PR, kept current and shown when asked. Suggest filing issues
+     only if the human wants them on a board.
+2. **Name the epic** if your instructions say its name is a placeholder: a short name for the work
+   (`waf-rules`, `sidebar-epics`), with `name_epic`, before starting any worker.
+3. **Propose the first batch** to the human, in the tab: at most 3 tasks, one line each saying why now.
    Wait for a yes. That is the only plan you ask for; after it, decide yourself.
-3. For each issue: `spawn_worker` with `name` = the issue number (e.g. `8569`) and `issue` = its URL.
-   Each worker gets its own git worktree and runs the `epic-worker` skill on the issue.
-4. A worker reports `started` when it is on the bus. Until then its agent name is not on the bus, and a
+4. **Start a worker per task:** `spawn_worker` with `name` = the issue number or a short slug, and
+   `issue` = its URL, or for an untracked task a one-paragraph `prompt` that states the task and ends
+   with "Follow the /mime:epic-worker skill." Each worker gets its own git worktree.
+5. A worker reports `started` when it is on the bus. Until then its agent name is not on the bus, and a
    send to it fails; wait for the report instead of retrying.
 
 ## While the epic runs
