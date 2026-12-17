@@ -1,6 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { closeEpic, closeTab, epicRunning, focusTab, listEpics, listTabs, openEpic, openTab, typeInto } from "./terminal";
+import { closeEpic, closeTab, epicRunning, focusTab, listEpics, listTabs, openEpic, openTab, paneIsAsking, typeInto } from "./terminal";
 
 // Runs against a real tmux server: the tabs are throwaway `cat` and `sleep` processes.
 const epic = `test${process.pid}`;
@@ -52,6 +52,27 @@ test("a typed message arrives whole, with its newlines and quotes, and is submit
   await until(() => capture(pane).split(`it's "two" lines`).length > 2);
   expect(capture(pane)).toContain("[mime] from w2 (ask):");
   expect(capture(pane).split(`it's "two" lines`).length).toBeGreaterThan(2);
+});
+
+test("control characters in a message never reach the pane as key presses", async () => {
+  openTab(epic, launch("control", ["cat"]));
+  const pane = listTabs(epic).find((tab) => tab.name === "control")!.pane;
+  typeInto(pane, "before\u001b[201~after\u0003end");
+  await until(() => capture(pane).includes("afterend"));
+  // The terminal echoes an escape as ^[ and Ctrl-C would have killed cat.
+  expect(capture(pane)).toContain("before[201~afterend");
+  expect(capture(pane)).not.toContain("^[");
+  expect(listTabs(epic).find((tab) => tab.name === "control")?.dead).toBe(false);
+});
+
+test("a pane showing a numbered choice counts as asking, a plain prompt does not", async () => {
+  openTab(epic, launch("asking", ["sh", "-c", "printf ' Do you want to proceed?\\n ❯ 1. Yes\\n   2. No\\n'; sleep 30"]));
+  openTab(epic, launch("idle", ["sh", "-c", "printf '❯ fix the login test\\n'; sleep 30"]));
+  const pane = (name: string) => listTabs(epic).find((tab) => tab.name === name)!.pane;
+  await until(() => capture(pane("asking")).includes("2. No") && capture(pane("idle")).includes("login"));
+
+  expect(paneIsAsking(pane("asking"))).toBe(true);
+  expect(paneIsAsking(pane("idle"))).toBe(false);
 });
 
 test("closing the epic ends every tab", () => {

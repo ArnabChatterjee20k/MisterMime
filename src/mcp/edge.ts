@@ -15,7 +15,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { JWT_REFRESH_MS, toAgentName } from "../lib/agents";
 import { agentFor, assertTabName, COORDINATOR_TAB, readEpic, sessionLaunch, SKILL, updateEpic } from "../lib/epics";
-import { closeTab, focusTab, listTabs, openTab, typeInto } from "../lib/terminal";
+import { closeTab, focusTab, listTabs, openTab, paneIsAsking, typeInto } from "../lib/terminal";
 import { agentClients, type WebSdk } from "../lib/appwrite";
 import { HubClient } from "../lib/hub-client";
 import { EVERYONE, HUMAN, INTENTS, parsePush, type Envelope, type Intent } from "../lib/messages";
@@ -99,6 +99,28 @@ function typed(message: Envelope) {
   );
 }
 
+// Messages wait, in order, while the pane shows a choice: the Enter that submits a message would
+// otherwise answer it.
+const toType: Envelope[] = [];
+let typing = false;
+
+async function typeWhenFree(pane: string, message: Envelope) {
+  toType.push(message);
+  if (typing) return;
+  typing = true;
+  try {
+    while (toType.length) {
+      if (paneIsAsking(pane)) {
+        await Bun.sleep(2000);
+        continue;
+      }
+      typeInto(pane, typed(toType.shift()!));
+    }
+  } finally {
+    typing = false;
+  }
+}
+
 // Channel events sent before the MCP handshake finishes would be dropped, so hold them until then.
 let initialized = false;
 const held: Envelope[] = [];
@@ -116,7 +138,7 @@ async function toSession(message: Envelope) {
   try {
     log(`delivering ${message.id} from ${message.from} to the session${PANE ? ` by typing into ${PANE}` : ""}`);
     if (PANE) {
-      typeInto(PANE, typed(message));
+      await typeWhenFree(PANE, message);
       return;
     }
     await mcp.notification({

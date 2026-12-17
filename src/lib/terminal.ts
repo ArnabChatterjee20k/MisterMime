@@ -98,11 +98,24 @@ export function attachEpic(epic: string) {
   if (result.status !== 0) throw new Error(`Could not attach to epic "${epic}".`);
 }
 
+// A numbered choice with the cursor on it means Claude Code is asking something, such as a permission
+// prompt. Enter would answer it, so nothing may be typed until it is gone.
+const ASKING = /^\s*❯\s*\d+\.\s/m;
+
+export function paneIsAsking(pane: string) {
+  return ASKING.test(must(["capture-pane", "-p", "-t", pane]));
+}
+
+// Control characters other than newline and tab could end the paste early and reach the session as key
+// presses (an escape sequence can switch Claude Code's permission mode), so they are dropped.
+const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
+
 // Types a message into a pane as if someone had pasted it and pressed Enter. Bracketed paste keeps
-// newlines from submitting early. Claude Code queues a message typed while it is busy.
+// newlines from submitting early. Claude Code queues a message typed while it is busy. Callers check
+// paneIsAsking first.
 export function typeInto(pane: string, text: string) {
   const buffer = `mime-${process.pid}-${Date.now()}`;
-  must(["set-buffer", "-b", buffer, "--", text]);
+  must(["set-buffer", "-b", buffer, "--", text.replace(CONTROL, "")]);
   must(["paste-buffer", "-p", "-d", "-b", buffer, "-t", pane]);
   must(["send-keys", "-t", pane, "Enter"]);
 }
