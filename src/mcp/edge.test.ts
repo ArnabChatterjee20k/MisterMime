@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -30,7 +30,7 @@ process.env.HOME = join(root, "home");
 process.env.TMUX_TMPDIR = mkdtempSync(join(tmpdir(), "mime-tmux-"));
 process.env.PATH = `${bin}:${process.env.PATH}`;
 delete process.env.TMUX;
-const { writeEpic, readEpic } = await import("../lib/epics");
+const { writeEpic, readEpic, writeMainAgent } = await import("../lib/epics");
 const { closeEpic, closeTab, epicRunning, listEpics, listTabs, openEpic } = await import("../lib/terminal");
 
 const EDGE = resolve(import.meta.dir, "edge.ts");
@@ -94,7 +94,7 @@ test("each session is told who it is and who it reports to", async () => {
   const instructions = async (env: Record<string, string>) => (await edge(env)).getInstructions() ?? "";
 
   expect(await instructions({ MIME_ROLE: "main", MIME_AGENT: "main" })).toContain("mime:handoff");
-  expect(await instructions({ MIME_EPIC: epic, MIME_ROLE: "coordinator", MIME_AGENT: "e1-coordinator", MIME_LEAD: "main" })).toContain('report to "main"');
+  expect(await instructions({ MIME_EPIC: epic, MIME_ROLE: "coordinator", MIME_AGENT: "e1-coordinator", MIME_LEAD: "main" })).toContain('report to the main agent: send to "lead"');
   expect(await instructions({ MIME_EPIC: epic, MIME_ROLE: "coordinator", MIME_AGENT: "e1-coordinator" })).toContain('report to the human ("you")');
   expect(await instructions({ MIME_EPIC: epic, MIME_ROLE: "worker", MIME_AGENT: "e1-w9", MIME_COORDINATOR: "e1-coordinator" })).toContain('for coordinator "e1-coordinator"');
 });
@@ -279,4 +279,19 @@ test("an epic started from a plain session reports to the human, not to the sess
   expect(launch).not.toContain("MIME_LEAD=");
   expect(readEpic("handed")?.lead).toBeUndefined();
   closeEpic("handed");
+});
+
+test("when the main agent's name changes, its epics report to the new name", async () => {
+  const main = await edge({ MIME_ROLE: "main", MIME_AGENT: "main" });
+  await call(main, "start_epic", { brief: "Goal: x", name: "renamed", cwd: repo });
+  expect((await call(main, "epics")).text).toContain('renamed: coordinator "renamed-coordinator", reports to "main"');
+
+  // What the main agent records each time it signs in, here under a new name.
+  writeMainAgent("boss");
+  try {
+    expect((await call(main, "epics")).text).toContain('reports to "boss"');
+  } finally {
+    rmSync(join(process.env.HOME!, ".mime", "main.json"), { force: true });
+    closeEpic("renamed");
+  }
 });

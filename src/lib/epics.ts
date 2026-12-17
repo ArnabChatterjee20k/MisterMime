@@ -63,6 +63,27 @@ export const agentFor = (epic: string, tab: string) => toAgentName(`${epic}-${ta
 const home = () => join(process.env.HOME || homedir(), ".mime");
 const fileFor = (epic: string) => join(home(), "epics", `${epic}.json`);
 export const logFor = (agent: string) => join(home(), "logs", `${agent}.log`);
+// The main agent's bus name right now. It can change (set_name, mime main --name, a -2 suffix from the
+// hub), so the main agent records it on every sign-in and its coordinators look it up when they need it.
+const mainAgentFile = () => join(home(), "main.json");
+
+export function writeMainAgent(name: string) {
+  mkdirSync(home(), { recursive: true });
+  writeFileSync(mainAgentFile(), JSON.stringify({ agent: name }) + "\n");
+}
+
+// Who a coordinator started by the main agent reports to: the main agent's current name, else the name
+// it had when it started the epic.
+export function leadName(startedBy: string | undefined) {
+  if (!startedBy) return undefined;
+  try {
+    const recorded = JSON.parse(readFileSync(mainAgentFile(), "utf8")).agent;
+    return typeof recorded === "string" && recorded ? recorded : startedBy;
+  } catch {
+    return startedBy;
+  }
+}
+
 // What the main agent handed the coordinator, passed to it as a file so its size never matters.
 export const briefFor = (epic: string) => join(home(), "epics", `${epic}.brief.md`);
 

@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // State goes under $HOME/.mime, so point HOME at a scratch folder before loading the module.
 process.env.HOME = mkdtempSync(join(tmpdir(), "mime-home-"));
-const { agentFor, assertEpicName, assertTabName, readEpic, sessionLaunch, updateEpic, writeEpic } = await import("./epics");
+const { agentFor, assertEpicName, assertTabName, leadName, readEpic, sessionLaunch, updateEpic, writeEpic, writeMainAgent } = await import("./epics");
 
 test("epic and worker names always make a valid agent name", () => {
   const epic = "a".repeat(16);
@@ -44,4 +44,14 @@ test("epic state survives a restart and records workers", () => {
   expect(readEpic("waf")?.workers["8569"]?.agent).toBe("waf-8569");
   expect(readEpic("nope")).toBeNull();
   expect(() => updateEpic("nope", () => {})).toThrow('No saved state for epic "nope"');
+});
+
+test("a coordinator's lead is the main agent's latest recorded name, else the name it started with", () => {
+  expect(leadName(undefined)).toBeUndefined();
+  expect(leadName("main")).toBe("main");
+  writeMainAgent("main-2");
+  expect(leadName("main")).toBe("main-2");
+  // An epic opened by hand has no lead, whatever the main agent is called.
+  expect(leadName(undefined)).toBeUndefined();
+  rmSync(join(process.env.HOME!, ".mime", "main.json"), { force: true });
 });
