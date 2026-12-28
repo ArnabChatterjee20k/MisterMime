@@ -14,7 +14,8 @@ import type { Launch } from "./terminal";
 export type Delivery = "channel" | "tmux";
 export type Role = "main" | "coordinator" | "worker";
 
-export type Worker = { agent: string; issue?: string; worktree?: string; startedAt: string };
+export type Worker = { agent: string; issue?: string; worktree?: string; model?: string; sessionId?: string; startedAt: string };
+export type ClosedWorker = Worker & { name: string; closedAt: string };
 
 export type Epic = {
   epic: string;
@@ -27,7 +28,17 @@ export type Epic = {
   delivery: Delivery;
   createdAt: string;
   workers: Record<string, Worker>;
+  // Workers whose tab is gone, kept so `mime usage` can still count them.
+  closed?: ClosedWorker[];
+  // One session per time the epic was opened.
+  coordinatorSessions?: string[];
+  // How many workers may run at once; MAX_WORKERS when not set.
+  maxWorkers?: number;
 };
+
+export const MAX_WORKERS = 3;
+// Every call re-reads the whole conversation, so workers compact well before the model's own limit.
+const WORKER_COMPACT_WINDOW = "150000";
 
 export const COORDINATOR_TAB = "coordinator";
 // The main agent's tmux session is `mime-main`, so no epic may be called "main".
@@ -114,6 +125,14 @@ export function updateEpic(epic: string, change: (state: Epic) => void) {
   return state;
 }
 
+// Moves a worker from the epic's current workers to its closed ones.
+export function retireWorker(state: Epic, name: string) {
+  const worker = state.workers[name];
+  if (!worker) return;
+  state.closed = [...(state.closed ?? []), { ...worker, name, closedAt: new Date().toISOString() }];
+  delete state.workers[name];
+}
+
 // Moves an epic's saved state to a new name, marking it named.
 export function renameEpicState(from: string, to: string) {
   const state = readEpic(from);
@@ -139,6 +158,8 @@ export function sessionLaunch(input: {
   prompt?: string;
   worktree?: string;
   lead?: string;
+  model?: string;
+  sessionId?: string;
 }): Launch {
   const agent = agentFor(input.epic, input.tab);
   const env: Record<string, string> = {
@@ -146,6 +167,7 @@ export function sessionLaunch(input: {
     MIME_COORDINATOR: agentFor(input.epic, COORDINATOR_TAB),
   };
   if (input.lead) env.MIME_LEAD = input.lead;
+  if (input.role === "worker") env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW || WORKER_COMPACT_WINDOW;
   return launchAs(agent, input.role, input, env);
 }
 
@@ -157,11 +179,13 @@ export function mainLaunch(input: { agent: string; cwd: string }): Launch {
 function launchAs(
   agent: string,
   role: Role,
-  input: { tab: string; cwd: string; delivery: Delivery; prompt?: string; worktree?: string },
+  input: { tab: string; cwd: string; delivery: Delivery; prompt?: string; worktree?: string; model?: string; sessionId?: string },
   env: Record<string, string>,
 ): Launch {
   mkdirSync(join(home(), "logs"), { recursive: true });
   const command = ["claude", "--dangerously-load-development-channels", `server:${SERVER}`, "--plugin-dir", PLUGIN_DIR, "-n", agent];
+  if (input.model) command.push("--model", input.model);
+  if (input.sessionId) command.push("--session-id", input.sessionId);
   if (input.worktree) command.push("-w", input.worktree);
   if (input.prompt) command.push(input.prompt);
   return {

@@ -128,7 +128,10 @@ bun run mime epic --name waf --board https://github.com/orgs/acme/projects/8
   you what the epic is and keeps track of the tasks itself.
 - The coordinator proposes the first few tasks and waits for your yes.
 - Then it starts each worker with `spawn_worker`, in a new tab, in its own git worktree
-  (`.claude/worktrees/<epic>-<name>`), running the `epic-worker` skill on its issue.
+  (`.claude/worktrees/<epic>-<name>`), running the `epic-worker` skill on its task.
+- At most 3 workers run at once. `--max-workers <n>` changes that, also for an epic that is already open.
+- Workers compact their conversation at about 150,000 tokens. Set `CLAUDE_CODE_AUTO_COMPACT_WINDOW` to
+  change that (100000 or more).
 - Workers message the coordinator, and each other, on the bus. You hear only decisions, work ready for
   review and blockers.
 - Type in any tab to talk to that session. `Ctrl-b n` / `Ctrl-b p` move between tabs, `Ctrl-b d`
@@ -136,6 +139,11 @@ bun run mime epic --name waf --board https://github.com/orgs/acme/projects/8
 
 `mime epic --name waf` again goes back to it, from anywhere; `mime epic stop waf` closes it, keeping worktrees and saved
 state (`~/.mime/epics/waf.json`). Each session's log is in `~/.mime/logs/<agent>.log`.
+
+`mime usage waf` shows what the epic used, per session: calls, average context, calls above 200,000
+tokens, full reloads after the cache expired, and cost at list prices. It reads Claude Code's transcripts on
+this machine, so it covers only sessions that ran here and whose transcripts still exist. The cost is a
+measure of size, not a bill.
 
 The repository has to be one you have already opened in Claude Code and trusted: worktrees cannot be
 created in an untrusted folder.
@@ -213,9 +221,10 @@ If you already have Bun, `bun run mime join <hub-url> <bus-key>` does the same l
 | `mime agents` | Who is on the bus |
 | `mime send <to> <text>` | Send a message. `--intent ask\|delegate\|report\|done\|needs_decision\|blocked` |
 | `mime main` | Open the main agent here, in its own tmux session. `--name <agent>`, `--detach` |
-| `mime epic` | Open an epic's terminal here with its coordinator, or go back to one. `--name <name>`, `--board <url>`, `--delivery tmux\|channel`, `--detach` |
+| `mime epic` | Open an epic's terminal here with its coordinator, or go back to one. `--name <name>`, `--board <url>`, `--delivery tmux\|channel`, `--max-workers <n>`, `--detach` |
 | `mime epic list` | Open epics |
 | `mime epic stop <name>` | Close an epic's terminal and its sessions |
+| `mime usage <epic>` | What the epic's sessions on this machine used |
 | `mime messages` | Recent messages |
 | `mime remove <name>` | Remove an agent |
 | `--env <file>` | Use another env file, for example `.env.cloud` |
