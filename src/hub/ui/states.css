@@ -1,0 +1,8 @@
+/* Loading, errors and the connection to the hub: ConnectionStatus.tsx */
+.connection:empty { display: none; }
+.connection { flex-shrink: 0; padding: 10px 28px; background: #2a1e0b; color: #f7c877; font-size: 13.5px; }
+.waiting { margin: 0; font-size: 14.5px; color: var(--muted); }
+
+@media (max-width: 760px) {
+  .connection { padding: 10px 16px; }
+}

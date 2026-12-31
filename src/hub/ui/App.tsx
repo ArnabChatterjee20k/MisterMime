@@ -1,13 +1,18 @@
-import { useEffect, useMemo, useState } from "react";
-import { Chat } from "./components/Chat";
-import { Overview } from "./components/Overview";
-import { Sidebar } from "./components/Sidebar";
-import { TopBar } from "./components/TopBar";
-import { SignIn } from "./components/SignIn";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useOwner } from "./auth";
 import type { Backend, Hub } from "./backend";
+import { Chat } from "./components/Chat";
+import { ConnectionStatus } from "./components/ConnectionStatus";
+import { EpicView } from "./components/EpicView";
+import { NeedsQueue } from "./components/NeedsQueue";
+import { Overview } from "./components/Overview";
+import { Sidebar } from "./components/Sidebar";
+import { SignIn } from "./components/SignIn";
+import { TopBar } from "./components/TopBar";
+import { teamOf } from "./epics";
 import { useHub, useStored } from "./hub";
-import { pendingNeeds, unreadFrom, type View } from "./model";
+import { pendingNeeds, unreadFrom, type Need } from "./model";
+import { openView, useView } from "./route";
 
 const prefersStill = () => {
   try {
@@ -27,17 +32,20 @@ export function App({ backend }: { backend: Backend }) {
 type DashboardProps = { email: string; hub: Hub; onSignOut: () => void; motion: boolean; onMotion: () => void };
 
 function Dashboard({ email, hub, onSignOut, motion, onMotion }: DashboardProps) {
-  const { agents, messages, presence, send, remove, setupCommand } = useHub(hub, onSignOut);
-  const [view, setView] = useState<View>({ kind: "overview" });
-  const [query, setQuery] = useState("");
+  const { status, agents, messages, presence, send, remove, setupCommand } = useHub(hub, onSignOut);
+  const view = useView();
+  const [menuOpen, setMenuOpen] = useState(false);
   const [readAt, setReadAt] = useStored<Record<string, number>>("mime.readAt", {});
   const [now, setNow] = useState(() => Date.now());
 
-  // Time-based numbers (last hour, talking now) drift, so refresh them every 30 seconds.
+  // Ages ("5 min ago") drift, so refresh them every 30 seconds.
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(timer);
   }, []);
+
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  useEffect(closeMenu, [view, closeMenu]);
 
   // Whatever conversation is open counts as read, including messages that arrive while it is open.
   const openAgent = view.kind === "agent" ? view.name : null;
@@ -46,43 +54,66 @@ function Dashboard({ email, hub, onSignOut, motion, onMotion }: DashboardProps) 
   }, [openAgent, messages.length, setReadAt]);
 
   const needs = useMemo(() => pendingNeeds(messages), [messages]);
+  const team = useMemo(() => teamOf(agents, messages, needs), [agents, messages, needs]);
   const unread = (name: string) => (openAgent === name ? 0 : unreadFrom(messages, name, readAt[name] ?? 0));
+
+  const queue = (items: Need[]) => <NeedsQueue needs={items} agents={agents} epicOf={team.epicOf} now={now} motion={motion} />;
 
   return (
     <div className="shell">
-      <Sidebar agents={agents} view={view} onView={setView} needs={needs} unread={unread} motion={motion} query={query} setupCommand={setupCommand} />
+      <Sidebar
+        status={status}
+        team={team}
+        view={view}
+        unread={unread}
+        motion={motion}
+        onMotion={onMotion}
+        email={email}
+        onSignOut={onSignOut}
+        setupCommand={setupCommand}
+        open={menuOpen}
+        onClose={closeMenu}
+      />
       <main className="main">
-        <TopBar
-          query={query}
-          onQuery={setQuery}
-          motion={motion}
-          onMotion={onMotion}
-          email={email}
-          onSignOut={onSignOut}
-          needs={needs.length}
-          onNeeds={() => setView(needs[0] ? { kind: "agent", name: needs[0].message.from } : { kind: "overview" })}
-        />
-        {view.kind === "overview" ? (
+        <TopBar status={status} team={team} agents={agents} needs={needs.length} motion={motion} menuOpen={menuOpen} onMenu={() => setMenuOpen(true)} />
+        <ConnectionStatus status={status} />
+        {view.kind === "overview" && (
           <Overview
+            status={status}
+            team={team}
             agents={agents}
             messages={messages}
             presence={presence}
-            needs={needs}
+            queue={queue(needs)}
+            unread={unread}
             motion={motion}
             now={now}
-            onAgent={(name) => setView({ kind: "agent", name })}
-            onEveryone={() => setView({ kind: "everyone" })}
+            setupCommand={setupCommand}
           />
-        ) : (
+        )}
+        {view.kind === "epic" && (
+          <EpicView
+            key={view.name}
+            name={view.name}
+            status={status}
+            epic={team.epics.find((epic) => epic.name === view.name)}
+            queue={queue}
+            unread={unread}
+            motion={motion}
+            now={now}
+          />
+        )}
+        {(view.kind === "agent" || view.kind === "everyone") && (
           <Chat
             view={view}
             agents={agents}
+            epic={view.kind === "agent" ? team.epicOf(view.name) : undefined}
             messages={messages}
             motion={motion}
             send={send}
             onRemove={async (name) => {
               await remove(name);
-              setView({ kind: "overview" });
+              openView({ kind: "overview" });
             }}
           />
         )}

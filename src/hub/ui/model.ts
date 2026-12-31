@@ -7,15 +7,9 @@ import type { RobotStatus } from "./components/Robot";
 export const YOU = "you";
 export const EVERYONE = "*";
 
-export type View = { kind: "overview" } | { kind: "everyone" } | { kind: "agent"; name: string };
-
 export const START_COMMAND = "claude --dangerously-load-development-channels server:mister-mime";
 
-const HOUR = 60 * 60 * 1000;
-const TALKING_WINDOW = 10 * 60 * 1000;
-
 export const clock = (ts: string) => new Date(ts).toTimeString().slice(0, 5);
-const age = (ts: string, now: number) => now - Date.parse(ts);
 
 export function robotStatus(agent: AgentStatus | undefined): RobotStatus {
   if (!agent?.online) return "offline";
@@ -75,43 +69,6 @@ export const broadcasts = (messages: Envelope[]) => messages.filter((m) => m.to 
 
 export function unreadFrom(messages: Envelope[], name: string, readAt: number) {
   return messages.filter((m) => m.from === name && (m.to === YOU || m.to === EVERYONE) && Date.parse(m.ts) > readAt).length;
-}
-
-export const lastHour = (messages: Envelope[], now: number) => messages.filter((m) => age(m.ts, now) < HOUR);
-
-// Message counts in twelve 5-minute buckets over the last hour, oldest first.
-export function sparkline(messages: Envelope[], now: number) {
-  const buckets = new Array(12).fill(0) as number[];
-  for (const message of messages) {
-    const slot = Math.floor(age(message.ts, now) / (5 * 60 * 1000));
-    if (slot >= 0 && slot < 12) buckets[11 - slot]!++;
-  }
-  return buckets;
-}
-
-// Each agent's share of the last hour's traffic, as a whole percentage.
-export function trafficShare(recent: Envelope[]) {
-  const counts = new Map<string, number>();
-  for (const message of recent) {
-    for (const name of [message.from, message.to]) {
-      if (name !== YOU && name !== EVERYONE) counts.set(name, (counts.get(name) ?? 0) + 1);
-    }
-  }
-  const total = [...counts.values()].reduce((sum, n) => sum + n, 0);
-  return (name: string) => (total ? Math.round(((counts.get(name) ?? 0) / total) * 100) : 0);
-}
-
-// Pairs of agents that messaged each other in the last ten minutes.
-export function talkingPairs(messages: Envelope[], now: number) {
-  const pairs = new Map<string, [string, string]>();
-  for (const message of messages) {
-    if (age(message.ts, now) > TALKING_WINDOW) continue;
-    const ends = [message.from, message.to];
-    if (ends.some((name) => name === YOU || name === EVERYONE)) continue;
-    const [a, b] = ends.sort() as [string, string];
-    pairs.set(`${a}|${b}`, [a, b]);
-  }
-  return [...pairs.values()];
 }
 
 export function pluralize(count: number, one: string, many = `${one}s`) {

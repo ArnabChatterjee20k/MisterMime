@@ -5,6 +5,9 @@ import type { PresenceEntry } from "../../lib/presence";
 import { Unauthorized, type Hub } from "./backend";
 import { withPresence } from "./model";
 
+// Whether the agent list could be read: on the first load, and each time it is read again.
+export type HubStatus = "loading" | "ready" | "failed";
+
 export type PresenceEvent = { id: string; who: string; online: boolean; ts: string };
 
 // The bus as the page shows it: the agent list and history once, then live updates on top.
@@ -12,6 +15,7 @@ export function useHub(hub: Hub, onUnauthorized: () => void) {
   const [agents, setAgents] = useState<AgentStatus[]>([]);
   const [messages, setMessages] = useState<Envelope[]>([]);
   const [presence, setPresence] = useState<PresenceEvent[]>([]);
+  const [status, setStatus] = useState<HubStatus>("loading");
   const failed = useCallback(
     (error: unknown) => {
       if (error instanceof Unauthorized) onUnauthorized();
@@ -20,7 +24,16 @@ export function useHub(hub: Hub, onUnauthorized: () => void) {
   );
 
   const loadAgents = useCallback(() => {
-    hub.agents().then(setAgents).catch(failed);
+    hub
+      .agents()
+      .then((list) => {
+        setAgents(list);
+        setStatus("ready");
+      })
+      .catch((error) => {
+        setStatus("failed");
+        failed(error);
+      });
   }, [failed, hub]);
 
   useEffect(() => {
@@ -68,7 +81,7 @@ export function useHub(hub: Hub, onUnauthorized: () => void) {
     [hub],
   );
 
-  return { agents, messages, presence, send: hub.send, remove, setupCommand };
+  return { status, agents, messages, presence, send: hub.send, remove, setupCommand };
 }
 
 // Small per-browser preferences: motion on/off and when each conversation was last read.
