@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Envelope } from "../../../lib/messages";
 import { dayOf, pendingNeeds, pluralize } from "../model";
+import { NoMessages } from "./ConnectionStatus";
 import { MessageRows, useRows } from "./Message";
 
 const PAGE = 20;
@@ -28,7 +29,11 @@ export function EpicMessages({ messages, now }: { messages: Envelope[]; now: num
       <h2 id="epic-messages-title" tabIndex={-1}>
         Messages
       </h2>
-      {messages.length === 0 && <p className="quiet">No messages in this epic yet.</p>}
+      {messages.length === 0 && (
+        <p className="quiet">
+          <NoMessages>No messages in this epic yet.</NoMessages>
+        </p>
+      )}
       {held > 0 && (
         <div className="jump jump-up">
           <button

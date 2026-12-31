@@ -5,17 +5,21 @@ import { YOU } from "./model";
 export type Row = { kind: "message"; message: Envelope } | { kind: "updates"; messages: Envelope[] };
 
 // Oldest first. Only the first `settled` messages can fold, and the newest of those stays open.
-// Nothing in `waiting` ever folds.
+// Nothing in `waiting` ever folds, nor does an agent's first report after you wrote to it: that is its answer.
 export function rowsOf(messages: Envelope[], waiting: ReadonlySet<string>, settled = messages.length): Row[] {
   const rows: Row[] = [];
   let run: Envelope[] = [];
+  // The agents and threads you wrote to that haven't answered yet.
+  const unanswered = new Set<string>();
   const endRun = () => {
     if (run.length > 1) rows.push({ kind: "updates", messages: run });
     else run.forEach((message) => rows.push({ kind: "message", message }));
     run = [];
   };
   messages.forEach((message, index) => {
-    const folds = message.intent === "report" && message.from !== YOU && !waiting.has(message.id) && index < settled - 1;
+    if (message.from === YOU) unanswered.add(`${message.to} ${message.thread}`);
+    const answers = message.to === YOU && unanswered.delete(`${message.from} ${message.thread}`);
+    const folds = message.intent === "report" && message.from !== YOU && !answers && !waiting.has(message.id) && index < settled - 1;
     if (folds) return void run.push(message);
     endRun();
     rows.push({ kind: "message", message });

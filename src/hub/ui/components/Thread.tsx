@@ -2,6 +2,7 @@ import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "r
 import type { AgentStatus } from "../../../lib/hub-client";
 import type { Envelope } from "../../../lib/messages";
 import { dayOf, pluralize, robotStatus, YOU } from "../model";
+import { NoMessages } from "./ConnectionStatus";
 import { MessageRows, useRows, type Reply } from "./Message";
 
 type Props = {
@@ -57,7 +58,7 @@ export const Thread = memo(function Thread({ messages, waiting, agents, name, to
       <div className="thread" ref={box} role="region" aria-label="Messages" tabIndex={0} onScroll={measure} onClick={() => requestAnimationFrame(measure)}>
         {messages.length === 0 && (
           <div className="empty" style={{ fontSize: 13.5 }}>
-            {name ? `No messages with ${name} yet.` : "Nothing sent to everyone yet."}
+            <NoMessages>{name ? `No messages with ${name} yet.` : "Nothing sent to everyone yet."}</NoMessages>
           </div>
         )}
         <ol>
