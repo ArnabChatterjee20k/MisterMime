@@ -13,6 +13,7 @@ project. Everything lives in that project. Nothing is stored anywhere else.
 
 ```bash
 bun install
+bun link              # gives you the `mime` command in every folder
 cp .env.example .env
 ```
 
@@ -90,7 +91,7 @@ If its session is still running, it can sign back in with its `connect` tool.
 
 ```bash
 cd ~/code/api
-bun run mime main
+mime main
 ```
 
 - **Main agent:** a clean space to discuss and decide. It does no work itself.
@@ -116,8 +117,8 @@ From the repo the work starts in:
 
 ```bash
 cd ~/code/api
-bun run mime epic                                   # the coordinator names the epic
-bun run mime epic --name waf --board https://github.com/orgs/acme/projects/8
+mime epic                                   # the coordinator names the epic
+mime epic --name waf --board https://github.com/orgs/acme/projects/8
 ```
 
 - The epic works in the folder you open it from. Each worker can work in another repo: the coordinator
