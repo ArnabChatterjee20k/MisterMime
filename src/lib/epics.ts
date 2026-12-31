@@ -199,6 +199,6 @@ function launchAs(
     name: input.tab,
     cwd: input.cwd,
     command,
-    env: { ...env, MIME_AGENT: agent, MIME_ROLE: role, MIME_DELIVERY: input.delivery, MIME_LOG_FILE: logFor(agent) },
+    env: { ...env, MIME_AGENT: agent, MIME_ROLE: role, MIME_DELIVERY: input.delivery, MIME_LOG_FILE: logFor(agent), MIME_BUN: process.execPath },
   };
 }

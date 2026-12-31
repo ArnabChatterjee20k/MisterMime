@@ -141,6 +141,10 @@ Sessions of an epic have no subagents: a coordinator delegates only with `spawn_
 a tab of its epic. From your main agent, or any session outside the epic, `spawn_worker` with `epic: "waf"` adds
 a worker to it.
 
+They also can't wait a fixed time: a hook refuses sleeps over 5 seconds, unless they are in a background loop
+that ends when the thing is ready, and refuses `gh … --watch` in the foreground. A session is woken when its
+background command ends, so it goes on as soon as the result is there.
+
 If a coordinator stops or loses its tools, run `mime epic restart waf`. It keeps the conversation and leaves the
 workers running. Don't use `claude --resume` in an epic's terminal: the session comes back without its role.
 Opening a closed epic also continues the conversation; `--fresh` starts a new one.

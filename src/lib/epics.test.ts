@@ -32,6 +32,7 @@ test("a worker is launched on the bus with its epic, role, coordinator and workt
     MIME_ROLE: "worker",
     MIME_DELIVERY: "tmux",
     MIME_COORDINATOR: "waf-coordinator",
+    MIME_BUN: process.execPath,
   });
 });
 

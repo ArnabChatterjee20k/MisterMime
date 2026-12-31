@@ -242,6 +242,21 @@ test("a session that lost its role in an epic's terminal adds workers to that ep
   }
 });
 
+test("agents answers from the hub at once, even while this session's own sign-in hangs", async () => {
+  const hub = Bun.serve({
+    port: 0,
+    fetch: (request) =>
+      new URL(request.url).pathname === "/api/agents" ? Response.json([{ name: "e1-w1", online: true, presence: null }]) : new Promise<Response>(() => {}),
+  });
+  try {
+    const waiting = await edge({ MIME_HUB: `http://127.0.0.1:${hub.port}`, MIME_DELIVERY: "tmux", TMUX_PANE: "%999", MIME_AGENT: "e1-slow" });
+    const listed = await Promise.race([call(waiting, "agents"), Bun.sleep(3000).then(() => null)]);
+    expect(listed?.text).toBe("e1-w1: online");
+  } finally {
+    hub.stop(true);
+  }
+});
+
 // Starts the edge under a parent shell whose arguments do or do not carry -p, as `claude -p` would,
 // with the tmux delivery settings a nested run inherits from its tab. Returns the edge's log.
 async function nestedRun(printMode: boolean) {
