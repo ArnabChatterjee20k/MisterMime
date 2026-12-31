@@ -39,7 +39,7 @@ textarea::placeholder, input::placeholder { color: var(--faint); }
 .side { flex: 0 0 280px; min-width: 0; height: 100%; display: flex; flex-direction: column; background: var(--side); border-right: 1px solid var(--line); }
 .brand { flex-shrink: 0; display: flex; align-items: center; gap: 12px; padding: 16px 18px; }
 .brand-name { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
-.side-close { display: none; margin-left: auto; }
+.brand .side-close { display: none; margin-left: auto; }
 .side-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 16px; }
 .nav { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 10px; font-size: 14px; text-decoration: none; }
 .nav:hover, .agent-link:hover, .epic-link:hover { background: var(--raise); }
@@ -105,9 +105,11 @@ kbd { flex-shrink: 0; padding: 2px 6px; border: 1px solid var(--line3); border-r
 .btn-ghost:hover { border-color: var(--faint); background: var(--raise); }
 .btn-light { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; height: 34px; padding: 0 14px; border: 0; border-radius: 9px; background: var(--text); color: var(--bg); font-size: 13px; font-weight: 500; text-decoration: none; cursor: pointer; }
 .fold > summary { padding: 10px 12px; border-radius: 10px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.scroll .fold > summary { margin-inline: -12px; }
 .fold > summary:hover { background: var(--raise); }
 .empty { margin: auto; max-width: 460px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; color: var(--muted); font-size: 14px; line-height: 1.5; }
 .empty p { margin: 0; }
+.empty .title { color: var(--text); }
 
 .epic-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 16px; }
 .epic-card { position: relative; display: flex; flex-direction: column; gap: 16px; min-width: 0; padding: 18px; border: 1px solid var(--line2); border-radius: 16px; background: var(--card); }
@@ -144,7 +146,7 @@ kbd { flex-shrink: 0; padding: 2px 6px; border: 1px solid var(--line3); border-r
   .shell { display: block; height: auto; }
   .side { display: none; }
   .side.is-open { position: fixed; inset: 0 auto 0 0; z-index: 50; display: flex; width: min(320px, 88vw); height: auto; }
-  .side-close { display: grid; }
+  .brand .side-close { display: grid; }
   .backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, 0.6); }
   .main { height: auto; min-height: 100dvh; }
   .main:has(> .composer) { height: 100dvh; }

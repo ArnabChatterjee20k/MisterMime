@@ -62,6 +62,7 @@ function Dashboard({ email, hub, onSignOut, motion, onMotion }: DashboardProps) 
   return (
     <div className="shell">
       <Sidebar
+        status={status}
         team={team}
         view={view}
         unread={unread}
@@ -74,7 +75,7 @@ function Dashboard({ email, hub, onSignOut, motion, onMotion }: DashboardProps) 
         onClose={closeMenu}
       />
       <main className="main">
-        <TopBar team={team} agents={agents} needs={needs.length} motion={motion} menuOpen={menuOpen} onMenu={() => setMenuOpen(true)} />
+        <TopBar status={status} team={team} agents={agents} needs={needs.length} motion={motion} menuOpen={menuOpen} onMenu={() => setMenuOpen(true)} />
         <ConnectionStatus status={status} />
         {view.kind === "overview" && (
           <Overview

@@ -40,7 +40,7 @@
 @media (max-width: 760px) {
   .chat-head { flex-wrap: wrap; gap: 12px; padding: 14px 16px; }
   .chat-head .row-text { flex: 1 1 0; }
-  .remove-button { margin-left: 0; }
+  .remove-button { margin-left: 0; min-width: 0; }
   .thread { padding: 16px; }
   .composer { padding: 10px 16px 12px; }
   .hint { height: auto; white-space: normal; }

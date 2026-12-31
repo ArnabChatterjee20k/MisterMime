@@ -58,6 +58,7 @@ test("fills in once slow requests finish", async ({ page }) => {
   await open(page, "slow");
   await expect(page.getByText("Loading agents…")).toBeVisible();
   await expect(page.getByText("No agents yet")).toHaveCount(0);
+  await expect(page.getByText("All clear")).toHaveCount(0);
   await page.clock.runFor(3000);
   await expect(page.getByRole("article")).toContainText("atlas-coordinator");
 });
@@ -66,6 +67,8 @@ test("still opens when the hub fails", async ({ page }) => {
   await open(page, "errors");
   await expect(page.getByRole("button", { name: "Sign out owner@example.com" })).toBeVisible();
   await expect(page.getByRole("status")).toContainText("The hub didn't answer");
+  await expect(page.getByText("All clear")).toHaveCount(0);
+  await expect(page.getByText("None yet")).toHaveCount(0);
   await expect(page.getByText("No agents yet")).toHaveCount(0);
 });
 

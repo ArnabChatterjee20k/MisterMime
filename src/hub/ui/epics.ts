@@ -5,7 +5,7 @@ import { groupByEpic, pluralize, robotStatus, type EpicMember, type Need } from 
 
 export type Epic = {
   name: string;
-  // At least one member is online.
+  // Someone is online, or something waits for you. Agents are never deleted by themselves, so most epics are old ones.
   running: boolean;
   coordinator: AgentStatus | undefined;
   // Everyone else, in groupByEpic's order.
@@ -36,14 +36,15 @@ export function teamOf(agents: AgentStatus[], messages: Envelope[], needs: Need[
       const coordinators = members.filter((member) => member.role === "coordinator");
       const lead = coordinators.find((member) => member.agent.online) ?? coordinators[0];
       const own = messages.filter((message) => inEpic(message.from) || inEpic(message.to));
+      const waiting = needs.filter((need) => inEpic(need.message.from));
       const result = own.findLast((message) => message.intent === "done" && inEpic(message.from));
       const update = own.findLast((message) => message.intent === "report" && message.from === lead?.agent.name);
       return {
         name: epic,
-        running: members.some((member) => member.agent.online),
+        running: waiting.length > 0 || members.some((member) => member.agent.online),
         coordinator: lead?.agent,
         workers: members.filter((member) => member !== lead),
-        needs: needs.filter((need) => inEpic(need.message.from)),
+        needs: waiting,
         messages: own,
         latest: result ? { kind: "result", message: result } : update && { kind: "update", message: update },
       };

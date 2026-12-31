@@ -43,9 +43,12 @@ test("the latest result wins over a newer update from the coordinator", () => {
   expect(team([]).epics[0]?.latest).toBeUndefined();
 });
 
-test("an epic with nobody online is not running", () => {
+test("an epic runs while someone is online or something waits for you", () => {
   const off = AGENTS.map((one) => ({ ...one, online: false }));
+  expect(team([]).epics.map((epic) => epic.running)).toEqual([true, true]);
   expect(teamOf(off, [], []).epics.map((epic) => epic.running)).toEqual([false, false]);
+  const ask = [message("atlas-tiles", "you", "ask")];
+  expect(teamOf(off, ask, pendingNeeds(ask)).epics.map((epic) => epic.running)).toEqual([true, false]);
 });
 
 test("counts and sorts agents by state", () => {

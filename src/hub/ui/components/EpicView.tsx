@@ -39,7 +39,6 @@ export function EpicView({ name, epic, status, queue, unread, motion, now }: Pro
   }
 
   const workers = epic.workers.map((member) => member.agent);
-  const roles = new Map(epic.workers.map((member) => [member.agent.name, member.role]));
   const fold = workers.length > FIRST_WORKERS + 2;
   const listed = fold && !all ? busiestFirst(workers).slice(0, FIRST_WORKERS) : workers;
   const states = stateCounts(workers).map(({ state, count }) => `${count} ${state}`).join(" · ");
@@ -70,7 +69,7 @@ export function EpicView({ name, epic, status, queue, unread, motion, now }: Pro
               <ul className="plain-list" id="workers">
                 {listed.map((agent) => (
                   <li key={agent.name}>
-                    <AgentLink agent={agent} epic={epic.name} role={roles.get(agent.name) === "coordinator" ? "coordinator" : null} unread={unread(agent.name)} motion={motion} />
+                    <AgentLink agent={agent} epic={epic.name} unread={unread(agent.name)} motion={motion} />
                   </li>
                 ))}
               </ul>

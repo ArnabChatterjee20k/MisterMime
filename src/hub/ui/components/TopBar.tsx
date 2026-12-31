@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import type { AgentStatus } from "../../../lib/hub-client";
 import { waitingText, type Team } from "../epics";
+import type { HubStatus } from "../hub";
 import { openView, epicHref } from "../route";
 import { AgentLink } from "./AgentLink";
 import { MenuIcon, SearchIcon } from "./Icons";
 
 type Props = {
+  status: HubStatus;
   team: Team;
   agents: AgentStatus[];
   needs: number;
@@ -16,7 +18,7 @@ type Props = {
 
 const MOST = 12;
 
-export function TopBar({ team, agents, needs, motion, menuOpen, onMenu }: Props) {
+export function TopBar({ status, team, agents, needs, motion, menuOpen, onMenu }: Props) {
   const [query, setQuery] = useState("");
   const box = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -94,20 +96,23 @@ export function TopBar({ team, agents, needs, motion, menuOpen, onMenu }: Props)
           </div>
         )}
       </div>
-      <a
-        className={needs ? "need-pill has-needs" : "need-pill"}
-        href="#/"
-        aria-label={needs ? waitingText(needs) : "All clear"}
-        onClick={() => document.getElementById("needs-title")?.scrollIntoView({ block: "center" })}
-      >
-        {needs ? (
-          <>
-            {needs} <span className="pill-more">{waitingText(needs).replace(/^\d+ /, "")}</span>
-          </>
-        ) : (
-          "All clear"
-        )}
-      </a>
+      {/* "All clear" is only true once everything has loaded. */}
+      {(needs > 0 || status === "ready") && (
+        <a
+          className={needs ? "need-pill has-needs" : "need-pill"}
+          href="#/"
+          aria-label={needs ? waitingText(needs) : "All clear"}
+          onClick={() => document.getElementById("needs-title")?.scrollIntoView({ block: "center" })}
+        >
+          {needs ? (
+            <>
+              {needs} <span className="pill-more">{waitingText(needs).replace(/^\d+ /, "")}</span>
+            </>
+          ) : (
+            "All clear"
+          )}
+        </a>
+      )}
     </div>
   );
 }

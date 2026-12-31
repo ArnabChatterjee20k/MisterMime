@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { AgentStatus } from "../../../lib/hub-client";
 import { waitingText, type Epic, type Team } from "../epics";
+import type { HubStatus } from "../hub";
 import { pluralize, robotStatus } from "../model";
 import { epicHref, type View } from "../route";
 import { AgentLink } from "./AgentLink";
@@ -10,6 +11,7 @@ import { BroadcastIcon, CloseIcon, GridIcon } from "./Icons";
 import { Robot } from "./Robot";
 
 type Props = {
+  status: HubStatus;
   team: Team;
   view: View;
   unread: (name: string) => number;
@@ -23,7 +25,7 @@ type Props = {
   onClose: () => void;
 };
 
-export function Sidebar({ team, view, unread, motion, onMotion, email, onSignOut, setupCommand, open, onClose }: Props) {
+export function Sidebar({ status, team, view, unread, motion, onMotion, email, onSignOut, setupCommand, open, onClose }: Props) {
   const close = useRef<HTMLButtonElement>(null);
 
   // The open menu takes the focus, closes on Escape, and gives the focus back.
@@ -42,7 +44,7 @@ export function Sidebar({ team, view, unread, motion, onMotion, email, onSignOut
   const openAgent = view.kind === "agent" ? view.name : undefined;
   const openEpic = view.kind === "epic" ? view.name : openAgent && team.epicOf(openAgent);
   const running = team.epics.filter((epic) => epic.running);
-  const stopped = team.epics.filter((epic) => !epic.running);
+  const finished = team.epics.filter((epic) => !epic.running);
   const online = team.others.filter((agent) => agent.online);
   const offline = team.others.filter((agent) => !agent.online);
 
@@ -104,12 +106,12 @@ export function Sidebar({ team, view, unread, motion, onMotion, email, onSignOut
           </a>
 
           <h2 className="group-title">Epics</h2>
-          {team.epics.length === 0 && <p className="quiet group-empty">None yet</p>}
+          {status === "ready" && team.epics.length === 0 && <p className="quiet group-empty">None yet</p>}
           <ul className="plain-list">{running.map(epicLink)}</ul>
-          {stopped.length > 0 && (
+          {finished.length > 0 && (
             <details className="fold">
-              <summary>Not running · {stopped.length}</summary>
-              <ul className="plain-list">{stopped.map(epicLink)}</ul>
+              <summary>Finished epics · {finished.length}</summary>
+              <ul className="plain-list">{finished.map(epicLink)}</ul>
             </details>
           )}
 
