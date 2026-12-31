@@ -1,8 +1,11 @@
 import type { AgentStatus } from "../../lib/hub-client";
 import type { Envelope, Intent } from "../../lib/messages";
 import { toMembership } from "../../lib/membership";
+import { waiting } from "../../lib/needs";
 import type { EpicRole, PresenceEntry } from "../../lib/presence";
 import type { RobotStatus } from "./components/Robot";
+
+export { isAnswered } from "../../lib/needs";
 
 export const YOU = "you";
 export const EVERYONE = "*";
@@ -40,27 +43,11 @@ export const INTENT_STYLE: Record<Intent, { label: string; bg: string; fg: strin
 
 export type Need = { message: Envelope; kind: "decision" | "question" };
 
-// An agent's question or decision request to you is waiting until you reply to that agent on the
-// same thread. Newest first.
-export function pendingNeeds(messages: Envelope[]): Need[] {
-  const needs: Need[] = [];
-  messages.forEach((message, index) => {
-    if (message.to !== YOU || message.from === YOU) return;
-    if (message.intent !== "ask" && message.intent !== "needs_decision" && message.intent !== "blocked") return;
-    const answered = messages
-      .slice(index + 1)
-      .some((later) => later.from === YOU && later.to === message.from && later.thread === message.thread);
-    if (!answered) needs.push({ message, kind: message.intent === "ask" ? "question" : "decision" });
-  });
-  return needs.reverse();
-}
-
-export function isAnswered(messages: Envelope[], message: Envelope) {
-  const index = messages.indexOf(message);
-  return messages
-    .slice(index + 1)
-    .some((later) => later.from === YOU && later.to === message.from && later.thread === message.thread);
-}
+// What waits for you, newest first. lib/needs.ts says what counts as an answer.
+export const pendingNeeds = (messages: Envelope[]): Need[] =>
+  waiting(messages)
+    .map((message): Need => ({ message, kind: message.intent === "ask" ? "question" : "decision" }))
+    .reverse();
 
 export const conversationWith = (messages: Envelope[], name: string) =>
   messages.filter((m) => m.from === name || m.to === name);

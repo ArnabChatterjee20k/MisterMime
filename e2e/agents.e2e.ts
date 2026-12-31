@@ -38,7 +38,7 @@ test("sends a message to everyone", async ({ page }) => {
 test("answers a decision", async ({ page }) => {
   await open(page, "needs");
   await expect(page.getByRole("link", { name: "3 things need you" })).toBeVisible();
-  await page.getByRole("link", { name: "Answer atlas-coordinator" }).click();
+  await page.getByRole("region", { name: "Needs you" }).getByRole("link", { name: "atlas-coordinator" }).click();
   await page.getByRole("button", { name: "Approve" }).click();
 
   await expect(page.getByText("Approved.")).toBeVisible();

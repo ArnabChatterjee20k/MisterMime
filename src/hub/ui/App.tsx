@@ -57,7 +57,9 @@ function Dashboard({ email, hub, onSignOut, motion, onMotion }: DashboardProps) 
   const team = useMemo(() => teamOf(agents, messages, needs), [agents, messages, needs]);
   const unread = (name: string) => (openAgent === name ? 0 : unreadFrom(messages, name, readAt[name] ?? 0));
 
-  const queue = (items: Need[]) => <NeedsQueue needs={items} agents={agents} epicOf={team.epicOf} now={now} motion={motion} />;
+  const queue = (items: Need[]) => (
+    <NeedsQueue needs={items} agents={agents} epicOf={team.epicOf} now={now} motion={motion} send={send} />
+  );
 
   return (
     <div className="shell">

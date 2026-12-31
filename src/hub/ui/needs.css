@@ -12,15 +12,22 @@
 .need-text { flex: 1; min-width: 0; }
 .need-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 4px; font-size: 13px; color: var(--muted); }
 .need-meta a { color: var(--text2); }
-.need-from { font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.need-meta .need-from { font-weight: 600; color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
+.need-meta .need-from:hover { text-decoration: underline; }
+.need-thread { overflow-wrap: anywhere; }
 .need-kind { padding: 1px 8px; border-radius: 6px; font-size: 12px; font-weight: 500; }
 .kind-decision { background: #2a1e0b; color: var(--amber); }
 .kind-blocked { background: #331414; color: #f98b8b; }
 .kind-question { background: #1b2040; color: #a9b4ff; }
-.need-body { margin: 0; max-width: 72ch; font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.need-body { max-width: 72ch; max-height: 6em; overflow: hidden; font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.need-body.is-open { max-height: min(50vh, 420px); overflow-y: auto; }
+.need-more { margin: 4px 0 0; padding: 4px 0; border: 0; background: none; color: var(--text2); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 
 @media (max-width: 760px) {
   .needs { padding: 14px 16px; }
-  .need { flex-wrap: wrap; gap: 10px 12px; }
-  .need .btn-light { flex-basis: 100%; height: 42px; }
+  /* The text and the answer use the full width, under the robot. */
+  .need { position: relative; }
+  .need > svg { position: absolute; top: 14px; left: 0; }
+  .need-meta { min-height: 36px; padding-left: 48px; margin-bottom: 8px; }
+  .need-more { padding: 10px 0; }
 }
