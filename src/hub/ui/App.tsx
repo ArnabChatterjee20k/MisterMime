@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useOwner } from "./auth";
 import type { Backend, Hub } from "./backend";
 import { Chat } from "./components/Chat";
-import { ConnectionStatus } from "./components/ConnectionStatus";
+import { ConnectionStatus, MessagesStatus } from "./components/ConnectionStatus";
 import { EpicView } from "./components/EpicView";
 import { NeedsQueue } from "./components/NeedsQueue";
 import { Overview } from "./components/Overview";
@@ -32,7 +32,7 @@ export function App({ backend }: { backend: Backend }) {
 type DashboardProps = { email: string; hub: Hub; onSignOut: () => void; motion: boolean; onMotion: () => void };
 
 function Dashboard({ email, hub, onSignOut, motion, onMotion }: DashboardProps) {
-  const { status, agents, messages, presence, send, remove, setupCommand } = useHub(hub, onSignOut);
+  const { status, messagesStatus, agents, messages, presence, send, remove, setupCommand } = useHub(hub, onSignOut);
   const view = useView();
   const [menuOpen, setMenuOpen] = useState(false);
   const [readAt, setReadAt] = useStored<Record<string, number>>("mime.readAt", {});
@@ -60,64 +60,66 @@ function Dashboard({ email, hub, onSignOut, motion, onMotion }: DashboardProps) 
   const queue = (items: Need[]) => <NeedsQueue needs={items} agents={agents} epicOf={team.epicOf} now={now} motion={motion} />;
 
   return (
-    <div className="shell">
-      <Sidebar
-        status={status}
-        team={team}
-        view={view}
-        unread={unread}
-        motion={motion}
-        onMotion={onMotion}
-        email={email}
-        onSignOut={onSignOut}
-        setupCommand={setupCommand}
-        open={menuOpen}
-        onClose={closeMenu}
-      />
-      <main className="main">
-        <TopBar status={status} team={team} agents={agents} needs={needs.length} motion={motion} menuOpen={menuOpen} onMenu={() => setMenuOpen(true)} />
-        <ConnectionStatus status={status} />
-        {view.kind === "overview" && (
-          <Overview
-            status={status}
-            team={team}
-            agents={agents}
-            messages={messages}
-            presence={presence}
-            queue={queue(needs)}
-            unread={unread}
-            motion={motion}
-            now={now}
-            setupCommand={setupCommand}
-          />
-        )}
-        {view.kind === "epic" && (
-          <EpicView
-            key={view.name}
-            name={view.name}
-            status={status}
-            epic={team.epics.find((epic) => epic.name === view.name)}
-            queue={queue}
-            unread={unread}
-            motion={motion}
-            now={now}
-          />
-        )}
-        {(view.kind === "agent" || view.kind === "everyone") && (
-          <Chat
-            view={view}
-            agents={agents}
-            epic={view.kind === "agent" ? team.epicOf(view.name) : undefined}
-            messages={messages}
-            motion={motion}
-            send={send}
-            onRemove={async (name) => {
-              await remove(name);
-              openView({ kind: "overview" });
-            }}
-          />
-        )}
-      </main>
-    </div>
+    <MessagesStatus value={messagesStatus}>
+      <div className="shell">
+        <Sidebar
+          status={status}
+          team={team}
+          view={view}
+          unread={unread}
+          motion={motion}
+          onMotion={onMotion}
+          email={email}
+          onSignOut={onSignOut}
+          setupCommand={setupCommand}
+          open={menuOpen}
+          onClose={closeMenu}
+        />
+        <main className="main">
+          <TopBar status={status} team={team} agents={agents} needs={needs.length} motion={motion} menuOpen={menuOpen} onMenu={() => setMenuOpen(true)} />
+          <ConnectionStatus status={status} />
+          {view.kind === "overview" && (
+            <Overview
+              status={status}
+              team={team}
+              agents={agents}
+              messages={messages}
+              presence={presence}
+              queue={queue(needs)}
+              unread={unread}
+              motion={motion}
+              now={now}
+              setupCommand={setupCommand}
+            />
+          )}
+          {view.kind === "epic" && (
+            <EpicView
+              key={view.name}
+              name={view.name}
+              status={status}
+              epic={team.epics.find((epic) => epic.name === view.name)}
+              queue={queue}
+              unread={unread}
+              motion={motion}
+              now={now}
+            />
+          )}
+          {(view.kind === "agent" || view.kind === "everyone") && (
+            <Chat
+              view={view}
+              agents={agents}
+              epic={view.kind === "agent" ? team.epicOf(view.name) : undefined}
+              messages={messages}
+              motion={motion}
+              send={send}
+              onRemove={async (name) => {
+                await remove(name);
+                openView({ kind: "overview" });
+              }}
+            />
+          )}
+        </main>
+      </div>
+    </MessagesStatus>
   );
 }
