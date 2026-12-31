@@ -1,6 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -31,6 +31,7 @@ const env: Record<string, string> = {
   PATH: `${bin}:${process.env.PATH}`,
   MIME_HUB: "http://127.0.0.1:9",
   MIME_KEY: "test",
+  CLAUDE_CONFIG_DIR: join(root, "claude"),
 };
 
 const CLI = resolve(import.meta.dir, "cli.ts");
@@ -108,6 +109,49 @@ test("--max-workers is saved, can change on an open epic, and survives a restart
 
   expect(mime("epic", "--name", "waf", "--max-workers", "0", "--detach").code).toBe(1);
   expect(state("waf").maxWorkers).toBe(5);
+});
+
+test("restart brings the coordinator back in place, with its role and conversation, and leaves workers running", async () => {
+  expect(mime("epic", "--name", "again", "--detach").code).toBe(0);
+  const first = await launched("again-coordinator");
+  const [session] = state("again").coordinatorSessions;
+  expect(first).toContain(`arg=--session-id\narg=${session}`);
+  tmux("new-window", "-d", "-t", "=mime-again:", "-n", "w1", "sleep 300");
+  const saved = state("again");
+  saved.workers.w1 = { agent: "again-w1", startedAt: "2026-12-17T00:00:00.000Z" };
+  writeFileSync(join(env.HOME!, ".mime", "epics", "again.json"), JSON.stringify(saved));
+  const relaunched = async (...args: string[]) => {
+    rmSync(join(launches, "again-coordinator"));
+    const result = mime(...args);
+    expect(result.code).toBe(0);
+    return { out: result.out, launch: await launched("again-coordinator") };
+  };
+
+  // Without a transcript there is nothing to resume, so it starts over under a new session.
+  const over = await relaunched("epic", "restart", "again", "--detach");
+  expect(over.launch).not.toContain("arg=--resume");
+  const latest = state("again").coordinatorSessions.at(-1);
+  expect(latest).not.toBe(session);
+
+  mkdirSync(join(env.CLAUDE_CONFIG_DIR!, "projects", "-repo"), { recursive: true });
+  writeFileSync(join(env.CLAUDE_CONFIG_DIR!, "projects", "-repo", `${latest}.jsonl`), "{}\n");
+  const { out, launch } = await relaunched("epic", "restart", "again", "--detach");
+  expect(out).toContain("its conversation continues");
+  expect(launch).toContain(`arg=--resume\narg=${latest}`);
+  expect(launch).toContain("MIME_ROLE=coordinator");
+  expect(launch).toContain("MIME_EPIC=again");
+  expect(tabs("again")).toEqual(["coordinator", "w1"]);
+  expect(state("again").coordinatorSessions.at(-1)).toBe(latest);
+
+  // A coordinator that exited comes back when the epic is opened again; --fresh starts a new conversation.
+  tmux("send-keys", "-t", "=mime-again:=coordinator", "C-c");
+  for (let i = 0; i < 100 && tmux("list-panes", "-t", "=mime-again:=coordinator", "-F", "#{pane_dead}") !== "1"; i++) await Bun.sleep(50);
+  const fresh = await relaunched("epic", "--name", "again", "--fresh", "--detach");
+  expect(fresh.launch).not.toContain("arg=--resume");
+  expect(tabs("again")).toEqual(["coordinator", "w1"]);
+
+  expect(mime("epic", "restart", "nope").code).toBe(1);
+  expect(existsSync(join(env.HOME!, ".mime", "epics", "nope.json"))).toBe(false);
 });
 
 test("--delivery channel is passed to the sessions an epic starts", async () => {

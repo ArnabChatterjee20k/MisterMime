@@ -43,6 +43,9 @@ const empty = (): Usage => ({ calls: 0, contextTokens: 0, longCalls: 0, reloads:
 // HOME first, as in epics.ts: Bun's homedir() ignores it.
 const projectsDir = () => join(process.env.CLAUDE_CONFIG_DIR || join(process.env.HOME || homedir(), ".claude"), "projects");
 
+// Whether Claude Code can still resume a session: it needs the transcript.
+export const hasTranscript = (sessionId: string) => transcripts(sessionId).some((file) => file.endsWith(`${sessionId}.jsonl`));
+
 // A session's transcript, and those of the subagents it started.
 function transcripts(sessionId: string) {
   const root = projectsDir();

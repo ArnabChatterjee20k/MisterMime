@@ -17,7 +17,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 import { JWT_REFRESH_MS, toAgentName } from "../lib/agents";
 import { resolve } from "node:path";
 import { agentFor, assertEpicName, assertTabName, COORDINATOR_TAB, leadName, MAX_WORKERS, placeholderName, readEpic, renameEpicState, retireWorker, sessionLaunch, SKILL, updateEpic, writeBrief, writeEpic, writeMainAgent } from "../lib/epics";
-import { closeTab, epicRunning, focusTab, listEpics, listTabs, openEpic, openTab, paneIsAsking, renameEpicSession, typeInto } from "../lib/terminal";
+import { closeTab, epicOfPane, epicRunning, focusTab, listEpics, listTabs, openEpic, openTab, paneIsAsking, renameEpicSession, typeInto } from "../lib/terminal";
 import { agentClients, type WebSdk } from "../lib/appwrite";
 import { HubClient } from "../lib/hub-client";
 import { EVERYONE, HUMAN, INTENTS, parsePush, type Envelope, type Intent } from "../lib/messages";
@@ -75,6 +75,12 @@ const CAN_START_EPICS = IS_MAIN || (ROLE === undefined && !PRINT_MODE);
 // Typing into the pane needs to know which pane: tmux sets TMUX_PANE for everything running in it.
 const PANE = process.env.MIME_DELIVERY === "tmux" ? process.env.TMUX_PANE : undefined;
 const IS_COORDINATOR = ROLE === "coordinator" && EPIC !== undefined;
+// The epic whose terminal a session without a role sits in, e.g. a coordinator resumed by hand with
+// `claude --resume`, which drops the role. Read each time: the epic can be renamed.
+const paneEpic = () => {
+  const epic = ROLE ? undefined : epicOfPane(process.env.TMUX_PANE);
+  return epic && readEpic(epic) ? epic : undefined;
+};
 
 const ON_CHANNEL = !PRINT_MODE && (PANE !== undefined || channelLoaded());
 const hub = new HubClient();
@@ -101,13 +107,20 @@ function roleInstructions() {
       `When the human decides or says to send, hand off with the mime:handoff skill. Relay coordinators' reports to the human briefly.`
     );
   }
-  if (!EPIC) return "";
+  if (!EPIC) {
+    const epic = paneEpic();
+    if (!epic) return "";
+    return (
+      ` This terminal belongs to epic "${epic}", but the session was started without its role. ` +
+      `Tell the human to run \`mime epic restart ${epic}\`. Until then, delegate only with spawn_worker, which adds to "${epic}"; no subagents, no new epic.`
+    );
+  }
   if (IS_COORDINATOR) {
     const reportTo = LEAD ? `the main agent: send to "${LEAD_ALIAS}"` : `the human ("${HUMAN}")`;
     const placeholder = readEpic(EPIC)?.named === false ? ` Its name starts as a placeholder: name it with name_epic before the first worker.` : "";
-    return ` You coordinate epic "${EPIC}" and report to ${reportTo}. Follow the mime:epic-coordinator skill.${placeholder}`;
+    return ` You coordinate epic "${EPIC}" and report to ${reportTo}. Follow the mime:epic-coordinator skill. Delegate with spawn_worker: subagents are off.${placeholder}`;
   }
-  return ` You work in epic "${EPIC}" for coordinator "${COORDINATOR}". Follow the mime:epic-worker skill.`;
+  return ` You work in epic "${EPIC}" for coordinator "${COORDINATOR}". Follow the mime:epic-worker skill. Subagents are off: if the task needs splitting, ask the coordinator.`;
 }
 
 // What a message looks like when it is typed into the session's pane. It arrives as a user turn, so it
@@ -291,7 +304,7 @@ const TOOLS = [
 const EPIC_START_TOOLS = [
   {
     name: "start_epic",
-    description: "Start an epic: a coordinator in its own terminal, given your brief.",
+    description: "Start an epic: a coordinator in its own terminal, given your brief. Only for new work: add a task to an open epic with spawn_worker.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -306,24 +319,36 @@ const EPIC_START_TOOLS = [
   { name: "epics", description: "Open epics: name, coordinator, who it reports to, board.", inputSchema: empty },
 ];
 
+const SPAWN_WORKER = {
+  name: "spawn_worker",
+  description: "Start a worker in its own tab and git worktree, on an issue, a task prompt or both. Refused at the epic's worker limit.",
+  inputSchema: {
+    type: "object" as const,
+    properties: {
+      name: { type: "string", description: "Tab name, e.g. the issue number" },
+      issue: { type: "string", description: "Issue URL" },
+      prompt: { type: "string", description: "Task brief: the task itself, or what the issue doesn't say" },
+      model: { type: "string", description: "Model alias or name, e.g. sonnet for a simple task; default: the human's" },
+      worktree: { type: "boolean", description: "Default true" },
+      cwd: { type: "string", description: "Repo to work in; default: the epic's" },
+    },
+    required: ["name"],
+  },
+};
+
+// Outside an epic the caller says which one the worker joins.
+const SPAWN_WORKER_INTO = {
+  ...SPAWN_WORKER,
+  description: "Add a worker to an open epic, on an issue, a task prompt or both. It reports to that epic's coordinator. Refused at the epic's worker limit.",
+  inputSchema: {
+    ...SPAWN_WORKER.inputSchema,
+    properties: { epic: { type: "string", description: "Epic to add it to; default: the one this terminal belongs to" }, ...SPAWN_WORKER.inputSchema.properties },
+  },
+};
+
 const COORDINATOR_TOOLS = [
   { name: "name_epic", description: "Rename this epic (terminal, state, your agent name). Only before the first worker.", inputSchema: named },
-  {
-    name: "spawn_worker",
-    description: "Start a worker in its own tab and git worktree, on an issue, a task prompt or both. Refused at the epic's worker limit.",
-    inputSchema: {
-      type: "object" as const,
-      properties: {
-        name: { type: "string", description: "Tab name, e.g. the issue number" },
-        issue: { type: "string", description: "Issue URL" },
-        prompt: { type: "string", description: "Task brief: the task itself, or what the issue doesn't say" },
-        model: { type: "string", description: "Model alias or name, e.g. sonnet for a simple task; default: the human's" },
-        worktree: { type: "boolean", description: "Default true" },
-        cwd: { type: "string", description: "Repo to work in; default: the epic's" },
-      },
-      required: ["name"],
-    },
-  },
+  SPAWN_WORKER,
   { name: "workers", description: "This epic's tabs: worker, agent, issue, running or exited.", inputSchema: empty },
   { name: "focus_worker", description: "Bring a worker's tab to the front.", inputSchema: named },
   { name: "close_worker", description: "Close a worker's tab, ending its session (once its task is done).", inputSchema: named },
@@ -337,6 +362,8 @@ const text = (value: unknown) => (typeof value === "string" && value.trim() ? va
 function startEpic(args: Record<string, unknown>) {
   const brief = text(args.brief);
   if (!brief) throw new Error("start_epic needs a brief: what was decided, and what done looks like.");
+  const current = paneEpic();
+  if (current) throw new Error(`This terminal belongs to epic "${current}": add the work to it with spawn_worker. Only the human opens another epic from here, with mime epic.`);
   const given = text(args.name);
   const epic = given ?? placeholderName();
   assertEpicName(epic);
@@ -365,8 +392,17 @@ function epicList() {
   return lines.join("\n") || "No epics open.";
 }
 
+function epicToJoin(args: Record<string, unknown>) {
+  if (EPIC) return EPIC;
+  const epic = text(args.epic) ?? paneEpic();
+  const open = listEpics().map((running) => running.epic);
+  if (!epic) throw new Error(`Say which epic the worker joins. Open: ${open.join(", ") || "none"}.`);
+  if (!open.includes(epic)) throw new Error(`Epic "${epic}" is not open. Open: ${open.join(", ") || "none"}.`);
+  return epic;
+}
+
 function spawnWorker(args: Record<string, unknown>) {
-  const epic = EPIC!;
+  const epic = epicToJoin(args);
   const name = String(args.name ?? "");
   assertTabName(name);
   const state = readEpic(epic);
@@ -391,7 +427,7 @@ function spawnWorker(args: Record<string, unknown>) {
     retireWorker(saved, name);
     saved.workers[name] = { agent, issue, worktree, model, sessionId, startedAt: new Date().toISOString() };
   });
-  return `Started "${agent}" in tab "${name}"${worktree ? ` with worktree "${worktree}"` : ""}. It joins the bus as "${agent}" once Claude Code is up, and reports to you there.`;
+  return `Started "${agent}" in tab "${name}"${worktree ? ` with worktree "${worktree}"` : ""}. It joins the bus as "${agent}" once Claude Code is up, and reports to ${IS_COORDINATOR ? "you" : `"${agentFor(epic, COORDINATOR_TAB)}"`} there.`;
 }
 
 async function nameEpic(args: Record<string, unknown>) {
@@ -439,7 +475,7 @@ function closeWorker(args: Record<string, unknown>) {
 const reply = (text: string, isError = false) => ({ content: [{ type: "text" as const, text }], isError });
 
 mcp.setRequestHandler(ListToolsRequestSchema, async () => ({
-  tools: CAN_START_EPICS ? [...TOOLS, ...EPIC_START_TOOLS] : IS_COORDINATOR ? [...TOOLS, ...COORDINATOR_TOOLS] : TOOLS,
+  tools: CAN_START_EPICS ? [...TOOLS, ...EPIC_START_TOOLS, SPAWN_WORKER_INTO] : IS_COORDINATOR ? [...TOOLS, ...COORDINATOR_TOOLS] : TOOLS,
 }));
 
 mcp.setRequestHandler(CallToolRequestSchema, async (request) => {
@@ -483,14 +519,16 @@ mcp.setRequestHandler(CallToolRequestSchema, async (request) => {
         if (!CAN_START_EPICS) return reply("Coordinators and workers work inside an epic; they don't start one.", true);
         return reply(request.params.name === "start_epic" ? startEpic(args) : epicList());
       }
+      case "spawn_worker": {
+        if (!IS_COORDINATOR && !CAN_START_EPICS) return reply("Workers don't start workers: ask your coordinator.", true);
+        return reply(spawnWorker(args));
+      }
       case "name_epic":
-      case "spawn_worker":
       case "workers":
       case "focus_worker":
       case "close_worker": {
         if (!IS_COORDINATOR) return reply("Only an epic's coordinator can manage worker tabs.", true);
         if (request.params.name === "name_epic") return reply(await nameEpic(args));
-        if (request.params.name === "spawn_worker") return reply(spawnWorker(args));
         if (request.params.name === "workers") return reply(workerList());
         if (request.params.name === "close_worker") return reply(closeWorker(args));
         focusTab(EPIC!, String(args.name ?? ""));

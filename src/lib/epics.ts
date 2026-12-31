@@ -49,6 +49,9 @@ export const PLUGIN_DIR = resolve(import.meta.dir, "../../plugin");
 // Skills from --plugin-dir are named <plugin>:<skill>.
 export const SKILL = { coordinator: "/mime:epic-coordinator", worker: "/mime:epic-worker" } as const;
 
+// Claude Code's own ways to delegate. Sessions of an epic don't get them, so work only goes to workers.
+const DELEGATION_TOOLS = "Agent,Task,Workflow";
+
 const EPIC_NAME = /^[a-z0-9][a-z0-9-]{0,15}$/;
 const TAB_NAME = /^[a-z0-9][a-z0-9-]{0,14}$/;
 
@@ -160,6 +163,8 @@ export function sessionLaunch(input: {
   lead?: string;
   model?: string;
   sessionId?: string;
+  // Continue the conversation `sessionId` names instead of starting one under it.
+  resume?: boolean;
 }): Launch {
   const agent = agentFor(input.epic, input.tab);
   const env: Record<string, string> = {
@@ -179,13 +184,15 @@ export function mainLaunch(input: { agent: string; cwd: string }): Launch {
 function launchAs(
   agent: string,
   role: Role,
-  input: { tab: string; cwd: string; delivery: Delivery; prompt?: string; worktree?: string; model?: string; sessionId?: string },
+  input: { tab: string; cwd: string; delivery: Delivery; prompt?: string; worktree?: string; model?: string; sessionId?: string; resume?: boolean },
   env: Record<string, string>,
 ): Launch {
   mkdirSync(join(home(), "logs"), { recursive: true });
   const command = ["claude", "--dangerously-load-development-channels", `server:${SERVER}`, "--plugin-dir", PLUGIN_DIR, "-n", agent];
+  // One argument: the flag takes a list, and would otherwise swallow the prompt.
+  command.push(`--disallowedTools=${DELEGATION_TOOLS}`);
   if (input.model) command.push("--model", input.model);
-  if (input.sessionId) command.push("--session-id", input.sessionId);
+  if (input.sessionId) command.push(input.resume ? "--resume" : "--session-id", input.sessionId);
   if (input.worktree) command.push("-w", input.worktree);
   if (input.prompt) command.push(input.prompt);
   return {

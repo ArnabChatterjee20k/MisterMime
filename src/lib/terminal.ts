@@ -55,6 +55,22 @@ export function openTab(epic: string, tab: Launch) {
   keepOnExit(tabTarget(epic, tab.name));
 }
 
+// Runs a tab's program again in place, ending what runs there now.
+export function reopenTab(epic: string, tab: Launch) {
+  must(["respawn-window", "-k", "-t", tabTarget(epic, tab.name), "-c", tab.cwd, ...envArgs(tab.env), tab.command.map(shellQuote).join(" ")]);
+}
+
+// The epic whose terminal a pane is in, however the program in it was started.
+export function epicOfPane(pane: string | undefined) {
+  if (!pane) return undefined;
+  try {
+    const session = must(["display-message", "-p", "-t", pane, "#{session_name}"]).trim();
+    return session.startsWith("mime-") && session !== "mime-main" ? session.slice("mime-".length) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function listTabs(epic: string): Tab[] {
   if (!epicRunning(epic)) return [];
   const out = must(["list-windows", "-t", sessionTarget(epic), "-F", "#{window_name}\t#{pane_id}\t#{pane_pid}\t#{pane_dead}\t#{window_active}"]);

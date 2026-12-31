@@ -25,11 +25,12 @@ Never send progress.
 2. **If the epic's name is a placeholder,** name it.
 3. **Plan:** split the work into tasks. Without a board, keep the task list yourself.
 4. **Send your lead the first batch,** at most 3 tasks with one line each, and wait for a yes. After that, decide yourself.
-5. **`spawn_worker` per task,** giving an issue URL, a `prompt` that states the task, or both. Set `model` to a smaller one for simple tasks. Use `cwd` for work in another repo.
+5. **`spawn_worker` per task,** giving an issue URL, a `prompt` that states the task, or both. Set `model` to a smaller one for simple tasks. Use `cwd` for work in another repo. It is the only way to delegate: never open another epic or start `claude` by hand.
 
 ## Running
 
 - **One worker, one task.** The next task goes to a new worker. `spawn_worker` refuses past the epic's limit (3 unless the human changed it).
+- **A worker you did not start** was added by the human or the main agent. It reports to you like the others.
 - **Answer workers yourself** where the brief already decides. Put workers that share a branch or an interface in touch with each other.
 - **Fold new decisions** from your lead into the tasks.
 - **Keep the board true:**

@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 // State goes under $HOME/.mime, so point HOME at a scratch folder before loading the module.
 process.env.HOME = mkdtempSync(join(tmpdir(), "mime-home-"));
-const { agentFor, assertEpicName, assertTabName, leadName, readEpic, sessionLaunch, updateEpic, writeEpic, writeMainAgent } = await import("./epics");
+const { agentFor, assertEpicName, assertTabName, leadName, mainLaunch, readEpic, sessionLaunch, updateEpic, writeEpic, writeMainAgent } = await import("./epics");
 
 test("epic and worker names always make a valid agent name", () => {
   const epic = "a".repeat(16);
@@ -33,6 +33,15 @@ test("a worker is launched on the bus with its epic, role, coordinator and workt
     MIME_DELIVERY: "tmux",
     MIME_COORDINATOR: "waf-coordinator",
   });
+});
+
+test("no session mime starts gets Claude Code's own delegation tools, and the prompt stays the last argument", () => {
+  for (const role of ["worker", "coordinator"] as const) {
+    const { command } = sessionLaunch({ epic: "waf", tab: "t", role, cwd: "/repo", delivery: "tmux", prompt: "do it" });
+    expect(command).toContain("--disallowedTools=Agent,Task,Workflow");
+    expect(command.at(-1)).toBe("do it");
+  }
+  expect(mainLaunch({ agent: "main", cwd: "/repo" }).command).toContain("--disallowedTools=Agent,Task,Workflow");
 });
 
 test("workers compact early unless the human set a window; coordinators keep Claude Code's default", () => {
