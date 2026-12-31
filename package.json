@@ -10,7 +10,10 @@
     "deploy": "bun src/cli.ts deploy",
     "mime": "bun src/cli.ts",
     "typecheck": "tsc --noEmit",
-    "test": "bun test"
+    "test": "bun test",
+    "dev": "bun src/hub/dev/server.ts",
+    "test:browser": "playwright test --project tests",
+    "screenshots": "playwright test --project screenshots"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.0",
@@ -23,6 +26,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/bun": "^1.4.3",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

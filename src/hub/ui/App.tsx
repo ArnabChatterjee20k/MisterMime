@@ -5,7 +5,8 @@ import { Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
 import { SignIn } from "./components/SignIn";
 import { useOwner } from "./auth";
-import { useHub, useStored, type Token } from "./hub";
+import type { Backend, Hub } from "./backend";
+import { useHub, useStored } from "./hub";
 import { pendingNeeds, unreadFrom, type View } from "./model";
 
 const prefersStill = () => {
@@ -16,17 +17,17 @@ const prefersStill = () => {
   }
 };
 
-export function App() {
-  const { owner, signIn, signOut, token } = useOwner();
+export function App({ backend }: { backend: Backend }) {
+  const { owner, signIn, signOut } = useOwner(backend.auth);
   const [motion, setMotion] = useStored("mime.motion", !prefersStill());
   if (owner.state !== "signed-in") return <SignIn owner={owner} motion={motion} onSignIn={signIn} onSignOut={signOut} />;
-  return <Dashboard email={owner.email} token={token} onSignOut={signOut} motion={motion} onMotion={() => setMotion((on) => !on)} />;
+  return <Dashboard email={owner.email} hub={backend.hub} onSignOut={signOut} motion={motion} onMotion={() => setMotion((on) => !on)} />;
 }
 
-type DashboardProps = { email: string; token: Token; onSignOut: () => void; motion: boolean; onMotion: () => void };
+type DashboardProps = { email: string; hub: Hub; onSignOut: () => void; motion: boolean; onMotion: () => void };
 
-function Dashboard({ email, token, onSignOut, motion, onMotion }: DashboardProps) {
-  const { agents, messages, presence, send, remove, setupCommand } = useHub(token, onSignOut);
+function Dashboard({ email, hub, onSignOut, motion, onMotion }: DashboardProps) {
+  const { agents, messages, presence, send, remove, setupCommand } = useHub(hub, onSignOut);
   const [view, setView] = useState<View>({ kind: "overview" });
   const [query, setQuery] = useState("");
   const [readAt, setReadAt] = useStored<Record<string, number>>("mime.readAt", {});
