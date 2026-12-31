@@ -1,183 +1,149 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { AgentStatus } from "../../../lib/hub-client";
-import { START_COMMAND, STATUS_COLOR, groupByEpic, robotStatus, statusText, type EpicMember, type Need, type View } from "../model";
-import { BellIcon, BroadcastIcon, CheckIcon, ChevronDown, ChevronRight, GridIcon } from "./Icons";
+import { waitingText, type Epic, type Team } from "../epics";
+import { pluralize, robotStatus } from "../model";
+import { epicHref, type View } from "../route";
+import { AgentLink } from "./AgentLink";
+import { ConnectCard, type SetupCommand } from "./ConnectCard";
 import { HubMark } from "./HubMark";
+import { BroadcastIcon, CloseIcon, GridIcon } from "./Icons";
 import { Robot } from "./Robot";
 
 type Props = {
-  agents: AgentStatus[];
+  team: Team;
   view: View;
-  onView: (view: View) => void;
-  needs: Need[];
   unread: (name: string) => number;
   motion: boolean;
-  query: string;
-  setupCommand: (os: "unix" | "windows") => Promise<string>;
+  onMotion: () => void;
+  email: string;
+  onSignOut: () => void;
+  setupCommand: SetupCommand;
+  // On a phone the sidebar is a menu over the page; on a wide screen it is always there.
+  open: boolean;
+  onClose: () => void;
 };
 
-const NEED_REASON = {
-  decision: { text: "Wants a decision", color: "#F2948A" },
-  question: { text: "Asked you something", color: "#F5B544" },
-};
+export function Sidebar({ team, view, unread, motion, onMotion, email, onSignOut, setupCommand, open, onClose }: Props) {
+  const close = useRef<HTMLButtonElement>(null);
 
-export function Sidebar({ agents, view, onView, needs, unread, motion, query, setupCommand }: Props) {
-  const [needsOpen, setNeedsOpen] = useState(false);
-  const [copied, setCopied] = useState<{ os: "unix" | "windows"; state: "copied" | "failed" } | null>(null);
-
+  // The open menu takes the focus, closes on Escape, and gives the focus back.
   useEffect(() => {
-    if (!needsOpen) return;
-    const close = (event: KeyboardEvent) => event.key === "Escape" && setNeedsOpen(false);
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
-  }, [needsOpen]);
+    if (!open) return;
+    const before = document.activeElement;
+    close.current?.focus();
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      if (before instanceof HTMLElement) before.focus();
+    };
+  }, [open, onClose]);
 
-  const q = query.trim().toLowerCase();
-  const shown = agents.filter((agent) => !q || agent.name.includes(q));
-  const { epics, rest } = groupByEpic(shown);
-  const plain = (list: AgentStatus[]): EpicMember[] => list.map((agent) => ({ agent, role: null }));
-  const groups = [
-    ...epics.map(({ epic, members }) => ({ key: `epic:${epic}`, title: epic, empty: "", list: members })),
-    { key: "online", title: "Online", empty: "No one online", list: plain(rest.filter((agent) => agent.online)) },
-    { key: "offline", title: "Offline", empty: "No one offline", list: plain(rest.filter((agent) => !agent.online)) },
-  ];
-  const online = agents.filter((agent) => agent.online).length;
-  const current = (name: string) => view.kind === "agent" && view.name === name;
+  const openAgent = view.kind === "agent" ? view.name : undefined;
+  const openEpic = view.kind === "epic" ? view.name : openAgent && team.epicOf(openAgent);
+  const running = team.epics.filter((epic) => epic.running);
+  const stopped = team.epics.filter((epic) => !epic.running);
+  const online = team.others.filter((agent) => agent.online);
+  const offline = team.others.filter((agent) => !agent.online);
+
+  const epicLink = (epic: Epic) => {
+    const members = [...(epic.coordinator ? [epic.coordinator] : []), ...epic.workers.map((member) => member.agent)];
+    const news = members.reduce((sum, agent) => sum + unread(agent.name), 0);
+    const size = epic.workers.length ? pluralize(epic.workers.length, "worker") : "no workers";
+    const needs = epic.needs.length;
+    const label = [epic.name, size, needs ? waitingText(needs) : news > 0 && `${news} unread`].filter(Boolean).join(", ");
+    const face = epic.coordinator ?? members[0];
+    return (
+      <li key={epic.name}>
+        <a
+          className="epic-link"
+          href={epicHref(epic.name)}
+          aria-label={label}
+          aria-current={view.kind === "epic" && openEpic === epic.name ? "page" : openEpic === epic.name ? "true" : undefined}
+        >
+          {face && <Robot seed={face.name} size={34} status={robotStatus(face)} motion={motion} />}
+          <span className="agent-text">
+            <span className={epic.running ? "agent-name" : "agent-name is-off"}>{epic.name}</span>
+            <span className="agent-sub">{size}</span>
+          </span>
+          {needs > 0 ? <span className="badge badge-need">{needs}</span> : news > 0 && <span className="badge badge-unread">{news}</span>}
+        </a>
+      </li>
+    );
+  };
+  const agentLinks = (list: AgentStatus[]) => (
+    <ul className="plain-list">
+      {list.map((agent) => (
+        <li key={agent.name}>
+          <AgentLink agent={agent} unread={unread(agent.name)} current={openAgent === agent.name} motion={motion} />
+        </li>
+      ))}
+    </ul>
+  );
 
   return (
-    <aside className="side" aria-label="Agents">
-      <div className="side-inner">
+    <>
+      {open && <div className="backdrop" onClick={onClose} />}
+      <aside id="menu" className={open ? "side is-open" : "side"} aria-label="Menu">
         <div className="brand">
-          <HubMark size={36} motion={motion} />
-          <div className="brand-name">MisterMime</div>
-        </div>
-
-        <button type="button" className="nav" aria-current={view.kind === "overview" ? "page" : undefined} onClick={() => onView({ kind: "overview" })}>
-          <GridIcon />
-          <span className="nav-label">Overview</span>
-        </button>
-        <button type="button" className="nav" aria-current={view.kind === "everyone" ? "page" : undefined} onClick={() => onView({ kind: "everyone" })}>
-          <BroadcastIcon />
-          <span className="nav-label">Everyone</span>
-          <span className="count">{online}</span>
-        </button>
-
-        <div className="menu-wrap">
-          {needsOpen && <button type="button" className="backdrop" aria-label="Close menu" tabIndex={-1} onClick={() => setNeedsOpen(false)} />}
-          <button type="button" className="nav" aria-expanded={needsOpen} aria-haspopup="menu" onClick={() => setNeedsOpen((open) => !open)}>
-            <BellIcon />
-            <span className="nav-label">Needs you</span>
-            <span className="badge" style={{ background: needs.length ? "#c8483f" : "#1c1c22", color: needs.length ? "#fff" : "#a1a1aa" }}>
-              {needs.length}
-            </span>
-            <ChevronDown />
+          <HubMark size={34} motion={motion} />
+          <span className="brand-name">MisterMime</span>
+          <button ref={close} type="button" className="icon-button side-close" aria-label="Close menu" onClick={onClose}>
+            <CloseIcon />
           </button>
-          {needsOpen && (
-            <div className="menu" role="menu" aria-label="Agents that need you">
-              {needs.length === 0 && (
-                <div className="menu-empty">
-                  <CheckIcon />
-                  All clear. Nothing is waiting on you.
-                </div>
-              )}
-              {needs.map((need) => {
-                const agent = agents.find((a) => a.name === need.message.from);
-                return (
-                  <button
-                    key={need.message.id}
-                    type="button"
-                    role="menuitem"
-                    className="menu-item"
-                    onClick={() => {
-                      setNeedsOpen(false);
-                      onView({ kind: "agent", name: need.message.from });
-                    }}
-                  >
-                    <Robot seed={need.message.from} size={30} status={robotStatus(agent)} motion={motion} />
-                    <div className="row-text">
-                      <span className="row-name ellipsis" style={{ fontSize: 13 }}>{need.message.from}</span>
-                      <span className="ellipsis" style={{ fontSize: 11.5, color: NEED_REASON[need.kind].color }}>
-                        {NEED_REASON[need.kind].text}
-                      </span>
-                    </div>
-                    <ChevronRight />
-                  </button>
-                );
-              })}
-            </div>
+        </div>
+
+        <nav className="side-scroll" aria-label="Main">
+          <a className="nav" href="#/" aria-current={view.kind === "overview" ? "page" : undefined} onClick={onClose}>
+            <GridIcon />
+            Overview
+          </a>
+          <a className="nav" href="#/everyone" aria-current={view.kind === "everyone" ? "page" : undefined} onClick={onClose}>
+            <BroadcastIcon />
+            Everyone
+          </a>
+
+          <h2 className="group-title">Epics</h2>
+          {team.epics.length === 0 && <p className="quiet group-empty">None yet</p>}
+          <ul className="plain-list">{running.map(epicLink)}</ul>
+          {stopped.length > 0 && (
+            <details className="fold">
+              <summary>Not running · {stopped.length}</summary>
+              <ul className="plain-list">{stopped.map(epicLink)}</ul>
+            </details>
           )}
-        </div>
 
-        {groups.map((group) => (
-          <div key={group.key} style={{ display: "contents" }}>
-            <div className="group-title">
-              {group.title} · {group.list.length}
-            </div>
-            {group.list.length === 0 && <div className="group-empty">{group.empty}</div>}
-            {group.list.map(({ agent, role }) => {
-              const status = robotStatus(agent);
-              const count = unread(agent.name);
-              return (
-                <button
-                  key={agent.name}
-                  type="button"
-                  className="agent-row"
-                  aria-current={current(agent.name) ? "page" : undefined}
-                  aria-label={`${agent.name}${role ? `, ${role}` : ""}, ${statusText(agent)}${count ? `, ${count} unread` : ""}`}
-                  onClick={() => onView({ kind: "agent", name: agent.name })}
-                >
-                  <div className="avatar">
-                    <Robot seed={agent.name} size={38} status={status} motion={motion} />
-                    <span className="status" style={{ background: STATUS_COLOR[status] }} />
-                  </div>
-                  <div className="row-text">
-                    <span className="row-head">
-                      <span className="row-name ellipsis" style={{ color: agent.online ? "#ededf0" : "#a1a1aa" }}>{agent.name}</span>
-                      {role && <span className={`role-tag role-${role}`}>{role}</span>}
-                    </span>
-                    <span className="row-sub ellipsis">
-                      {(agent.presence?.meta.harness ?? "Claude Code") + " · " + statusText(agent)}
-                    </span>
-                  </div>
-                  <span className="badge" style={{ background: "#8b9bff", color: "#09090b", visibility: count ? "visible" : "hidden" }}>
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        ))}
+          {team.others.length > 0 && (
+            <>
+              <h2 className="group-title">Agents outside epics</h2>
+              {agentLinks(online)}
+              {offline.length > 0 && (
+                <details className="fold">
+                  <summary>Offline · {offline.length}</summary>
+                  {agentLinks(offline)}
+                </details>
+              )}
+            </>
+          )}
+        </nav>
 
-        <div className="connect-card">
-          <div>
-            <span style={{ fontWeight: 500 }}>Start a session on the bus</span>
-            <code className="cmd">{START_COMMAND}</code>
-            <span style={{ color: "var(--dim)", fontSize: 12.5 }}>
-              New machine? Clone the repo there, then run the setup command from its folder. It installs Bun and Claude Code if needed.
+        <div className="side-foot">
+          <details className="fold">
+            <summary>Connect an agent</summary>
+            <ConnectCard setupCommand={setupCommand} />
+          </details>
+          <button type="button" className="switch" role="switch" aria-checked={motion} onClick={onMotion}>
+            Motion
+            <span className="track">
+              <span className="knob" />
             </span>
-            {(["unix", "windows"] as const).map((os) => (
-              <button
-                key={os}
-                type="button"
-                className="join-button"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(await setupCommand(os));
-                    setCopied({ os, state: "copied" });
-                  } catch {
-                    setCopied({ os, state: "failed" });
-                  }
-                  setTimeout(() => setCopied(null), 2500);
-                }}
-              >
-                {copied?.os === os
-                  ? copied.state === "copied" ? "Copied setup command" : "Couldn't copy"
-                  : os === "windows" ? "Copy setup command for Windows" : "Copy setup command for Mac / Linux"}
-              </button>
-            ))}
-          </div>
+          </button>
+          <button type="button" className="me" onClick={onSignOut} title={`Signed in as ${email}`} aria-label={`Sign out ${email}`}>
+            <span className="me-initial" aria-hidden="true">{email.slice(0, 1).toUpperCase()}</span>
+            Sign out
+          </button>
         </div>
-      </div>
-    </aside>
+      </aside>
+    </>
   );
 }

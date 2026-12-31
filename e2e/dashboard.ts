@@ -25,7 +25,8 @@ export const test = base.extend<{ guard: void }>({
 });
 
 // Opens the dashboard on a scenario from src/hub/dev/scenarios.ts. Each page has its own bus.
-export const open = (page: Page, scenario: string) => page.goto(`/?scenario=${scenario}`);
+// `at` is the view's address after "#/", for example "epic/atlas" or "agent/atlas-tiles".
+export const open = (page: Page, scenario: string, at = "") => page.goto(`/?scenario=${scenario}#/${at}`);
 
 // Makes something happen on the bus, as if an agent did it.
 export const bus = {
@@ -35,9 +36,11 @@ export const bus = {
   failing: (page: Page, on: boolean) => page.evaluate((value) => window.mimeDev.failing(value), on),
 };
 
-// An agent's row in the sidebar. Its label is "<name>, <role>, <status>, <unread>", as far as each applies.
-export const agentRow = (page: Page, name: string) =>
-  page.getByRole("complementary", { name: "Agents" }).getByRole("button", { name: new RegExp(`^${name}, `) });
+// An agent in a list. Its label is "<name>, <role>, <status>, <unread>", as far as each applies.
+export const agentLink = (page: Page, name: string) => page.getByRole("main").getByRole("link", { name: new RegExp(`^${name}, `) });
+
+// The sidebar, which is a menu on a phone.
+export const menu = (page: Page) => page.getByRole("complementary", { name: "Menu" });
 
 // Stops every animation at one moment and returns where everything is, so two moments can be compared
 // without waiting. The dashboard moves with SVG animations, which document.getAnimations() leaves out.

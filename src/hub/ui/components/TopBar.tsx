@@ -1,18 +1,24 @@
-import { useEffect, useRef } from "react";
-import { SearchIcon } from "./Icons";
+import { useEffect, useRef, useState } from "react";
+import type { AgentStatus } from "../../../lib/hub-client";
+import { waitingText, type Team } from "../epics";
+import { openView, epicHref } from "../route";
+import { AgentLink } from "./AgentLink";
+import { MenuIcon, SearchIcon } from "./Icons";
 
 type Props = {
-  query: string;
-  onQuery: (query: string) => void;
-  motion: boolean;
-  onMotion: () => void;
-  email: string;
-  onSignOut: () => void;
+  team: Team;
+  agents: AgentStatus[];
   needs: number;
-  onNeeds: () => void;
+  motion: boolean;
+  menuOpen: boolean;
+  onMenu: () => void;
 };
 
-export function TopBar({ query, onQuery, motion, onMotion, email, onSignOut, needs, onNeeds }: Props) {
+const MOST = 12;
+
+export function TopBar({ team, agents, needs, motion, menuOpen, onMenu }: Props) {
+  const [query, setQuery] = useState("");
+  const box = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
 
   // ⌘K / Ctrl+K jumps to the search box.
@@ -27,40 +33,81 @@ export function TopBar({ query, onQuery, motion, onMotion, email, onSignOut, nee
     return () => window.removeEventListener("keydown", focus);
   }, []);
 
+  // Results go away once one is opened, or on a click elsewhere.
+  useEffect(() => {
+    const clear = () => setQuery("");
+    const outside = (event: PointerEvent) => event.target instanceof Node && !box.current?.contains(event.target) && clear();
+    window.addEventListener("hashchange", clear);
+    window.addEventListener("pointerdown", outside);
+    return () => {
+      window.removeEventListener("hashchange", clear);
+      window.removeEventListener("pointerdown", outside);
+    };
+  }, []);
+
+  const q = query.trim().toLowerCase();
+  const epics = q ? team.epics.filter((epic) => epic.name.toLowerCase().includes(q)) : [];
+  const found = q ? agents.filter((agent) => agent.name.toLowerCase().includes(q)) : [];
+
+  function openFirst() {
+    if (epics[0]) openView({ kind: "epic", name: epics[0].name });
+    else if (found[0]) openView({ kind: "agent", name: found[0].name });
+    else return;
+    setQuery("");
+  }
+
   return (
     <div className="topbar">
-      <div className="search">
+      <button type="button" className="icon-button menu-button" aria-label="Open menu" aria-expanded={menuOpen} aria-controls="menu" onClick={onMenu}>
+        <MenuIcon />
+      </button>
+      <div className="search" ref={box} role="search" onKeyDown={(event) => event.key === "Escape" && setQuery("")}>
         <SearchIcon />
         <input
           ref={search}
           type="search"
           value={query}
-          onChange={(event) => onQuery(event.target.value)}
-          placeholder="Jump to an agent"
-          aria-label="Jump to an agent"
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => event.key === "Enter" && openFirst()}
+          placeholder="Find an epic or agent"
+          aria-label="Find an epic or agent"
         />
         <kbd>⌘K</kbd>
+        {q && (
+          <div className="results" role="region" aria-label="Search results" onClick={(event) => event.target instanceof Element && event.target.closest("a") && setQuery("")}>
+            {epics.length + found.length === 0 && <p className="quiet">No epic or agent has “{query.trim()}” in its name.</p>}
+            <ul className="plain-list">
+              {epics.map((epic) => (
+                <li key={`epic:${epic.name}`}>
+                  <a className="result-epic" href={epicHref(epic.name)}>
+                    {epic.name} <span>epic</span>
+                  </a>
+                </li>
+              ))}
+              {found.slice(0, MOST).map((agent) => (
+                <li key={agent.name}>
+                  <AgentLink agent={agent} motion={motion} />
+                </li>
+              ))}
+            </ul>
+            {found.length > MOST && <p className="quiet">{found.length - MOST} more. Type more of the name.</p>}
+          </div>
+        )}
       </div>
-      <div className="top-right">
-        <button type="button" className="switch" role="switch" aria-checked={motion} onClick={onMotion}>
-          Motion
-          <span className="track">
-            <span className="knob" />
-          </span>
-        </button>
-        <button
-          type="button"
-          className="need-pill"
-          onClick={onNeeds}
-          style={{ background: needs ? "#c8483f" : "#16161a", color: needs ? "#fff" : "#a1a1aa" }}
-        >
-          {needs ? `${needs} ${needs === 1 ? "thing needs" : "things need"} you` : "All clear"}
-        </button>
-        <button type="button" className="me" onClick={onSignOut} title={`Signed in as ${email}`} aria-label={`Sign out ${email}`}>
-          <span className="me-initial" aria-hidden="true">{email.slice(0, 1).toUpperCase()}</span>
-          Sign out
-        </button>
-      </div>
+      <a
+        className={needs ? "need-pill has-needs" : "need-pill"}
+        href="#/"
+        aria-label={needs ? waitingText(needs) : "All clear"}
+        onClick={() => document.getElementById("needs-title")?.scrollIntoView({ block: "center" })}
+      >
+        {needs ? (
+          <>
+            {needs} <span className="pill-more">{waitingText(needs).replace(/^\d+ /, "")}</span>
+          </>
+        ) : (
+          "All clear"
+        )}
+      </a>
     </div>
   );
 }

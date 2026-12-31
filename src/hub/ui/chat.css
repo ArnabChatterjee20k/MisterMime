@@ -1,0 +1,47 @@
+/* Conversations: Chat.tsx and EpicMessages.tsx */
+.remove-button { flex-shrink: 0; margin-left: auto; min-width: 132px; height: 36px; padding: 0 14px; border: 1px solid #26262c; border-radius: 10px; background: var(--card); color: #c8c8ce; font: inherit; font-size: 13px; cursor: pointer; }
+.remove-button:hover, .remove-button[data-armed] { border-color: #c8483f; color: #f2948a; }
+.remove-button[data-armed] { background: #2a1513; }
+.chat-head { flex-shrink: 0; min-height: 96px; display: flex; align-items: center; gap: 16px; padding: 14px 28px; border-bottom: 1px solid var(--line); }
+.chat-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; }
+.chat-title { margin: 0; overflow-wrap: anywhere; font-size: 20px; font-weight: 600; letter-spacing: -0.015em; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+.chips > * { overflow-wrap: anywhere; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--line2); background: var(--card); }
+.bigstack { display: flex; padding-left: 12px; }
+.bigstack > div { margin-left: -12px; width: 46px; height: 46px; border-radius: 50%; border: 2px solid var(--bg); background: var(--card); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.thread { flex: 1; min-height: 0; overflow-y: auto; padding: 24px 28px; display: flex; flex-direction: column; gap: 16px; }
+.theirs { align-self: flex-start; max-width: 640px; display: flex; gap: 10px; }
+.theirs-body { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.meta-line { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.pill { padding: 2px 7px; border-radius: 6px; font-family: var(--mono); font-size: 11px; }
+.bubble { padding: 12px 14px; border-radius: 4px 16px 16px 16px; border: 1px solid var(--line2); background: var(--raise); font-size: 14.5px; line-height: 1.55; color: #e4e4e7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bubble.decision { border-color: #5a4318; }
+.mine { align-self: flex-end; max-width: 560px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.mine .bubble { border: 0; border-radius: 16px 4px 16px 16px; background: var(--text); color: var(--bg); }
+.mono-dim { font-family: var(--mono); font-size: 11.5px; color: var(--dim); }
+.resolved { font-size: 12.5px; color: #6ee7a0; }
+.composer { flex-shrink: 0; padding: 14px 28px 18px; border-top: 1px solid var(--line); }
+.composer-box { display: flex; align-items: flex-end; gap: 10px; padding: 10px 10px 10px 16px; border: 1px solid #26262c; border-radius: 16px; background: #0c0c0f; }
+.composer textarea { flex: 1; min-width: 0; height: 48px; resize: none; padding: 4px 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: 15px; line-height: 1.5; }
+.send { flex-shrink: 0; width: 40px; height: 40px; border: 0; border-radius: 12px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.hint { height: 18px; margin-top: 8px; font-size: 12.5px; color: var(--dim); }
+
+/* An epic's messages */
+.epic-messages ol { list-style: none; margin: 0 0 12px; padding: 0; border: 1px solid var(--line2); border-radius: 14px; background: var(--card); }
+.epic-messages ol:empty { display: none; }
+.epic-messages li { padding: 14px 16px; }
+.epic-messages li + li { border-top: 1px solid var(--line); }
+.epic-message-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 6px; font-size: 13px; color: var(--dim); }
+.epic-message-meta a { font-weight: 600; color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
+.epic-message-meta a:hover { text-decoration: underline; }
+.epic-message-meta time { margin-left: auto; font-size: 12px; }
+.epic-message-body { margin: 0; max-height: 12em; overflow-y: auto; font-size: 14px; line-height: 1.5; color: var(--text2); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+@media (max-width: 760px) {
+  .chat-head { flex-wrap: wrap; gap: 12px; padding: 14px 16px; }
+  .chat-head .row-text { flex: 1 1 0; }
+  .remove-button { margin-left: 0; }
+  .thread { padding: 16px; }
+  .composer { padding: 10px 16px 12px; }
+  .hint { height: auto; white-space: normal; }
+}

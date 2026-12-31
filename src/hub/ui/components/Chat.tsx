@@ -12,21 +12,23 @@ import {
   STATUS_COLOR,
   statusText,
   YOU,
-  type View,
 } from "../model";
+import { epicHref, type View } from "../route";
 import { SendIcon } from "./Icons";
 import { Robot } from "./Robot";
 
 type Props = {
   view: Extract<View, { kind: "agent" } | { kind: "everyone" }>;
   agents: AgentStatus[];
+  // The epic the open agent belongs to.
+  epic: string | undefined;
   messages: Envelope[];
   motion: boolean;
   send: (input: SendInput) => Promise<Envelope>;
   onRemove: (name: string) => Promise<void>;
 };
 
-export function Chat({ view, agents, messages, motion, send, onRemove }: Props) {
+export function Chat({ view, agents, epic, messages, motion, send, onRemove }: Props) {
   const [draft, setDraft] = useState("");
   // Removing asks once more inline: the first click arms it, the second removes.
   const [removing, setRemoving] = useState<"idle" | "armed" | "busy">("idle");
@@ -71,17 +73,21 @@ export function Chat({ view, agents, messages, motion, send, onRemove }: Props) 
           <>
             <Robot seed={view.name} size={64} status={robotStatus(agent)} motion={motion} />
             <div className="row-text" style={{ gap: 8 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
-                <h1 className="chat-title ellipsis">{view.name}</h1>
+              <div className="chat-name">
+                <h1 className="chat-title">{view.name}</h1>
                 <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, color: "#c8c8ce", flexShrink: 0 }}>
                   <span className="dot" style={{ width: 7, height: 7, background: STATUS_COLOR[robotStatus(agent)] }} />
                   {agent ? statusText(agent) : "unknown"}
                 </span>
               </div>
               <div className="chips">
+                {epic && (
+                  <a href={epicHref(epic)}>
+                    Epic: {epic}
+                  </a>
+                )}
                 <span>{agent?.presence?.meta.harness ?? "Claude Code"}</span>
                 {agent?.presence?.meta.cwd && <span>{agent.presence.meta.cwd}</span>}
-                <span>users/mm-{view.name}</span>
               </div>
             </div>
             <button
