@@ -14,6 +14,7 @@ import {
   YOU,
 } from "../model";
 import { epicHref, type View } from "../route";
+import { NoMessages } from "./ConnectionStatus";
 import { SendIcon } from "./Icons";
 import { Robot } from "./Robot";
 
@@ -132,7 +133,7 @@ export function Chat({ view, agents, epic, messages, motion, send, onRemove }: P
       <div className="thread" ref={thread}>
         {shown.length === 0 && (
           <div className="empty" style={{ fontSize: 13.5 }}>
-            {view.kind === "agent" ? `No messages with ${view.name} yet.` : "Nothing sent to everyone yet."}
+            <NoMessages>{view.kind === "agent" ? `No messages with ${view.name} yet.` : "Nothing sent to everyone yet."}</NoMessages>
           </div>
         )}
         {shown.map((message) =>
