@@ -1,6 +1,6 @@
 # Migrating MisterMime to Go
 
-This maps every component on the `appwrite-messaging` branch (Bun + TypeScript, about 3.3k lines) to
+This maps every component on the `main` branch (Bun + TypeScript, about 3.3k lines) to
 a Go equivalent. It covers what each part does now, which Appwrite APIs and protocols it depends on,
 what the Go version would be, and where the risks are.
 

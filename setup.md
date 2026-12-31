@@ -198,7 +198,7 @@ hub has to be reachable from it, so deploy to Appwrite Cloud (above) rather than
 1. Clone the repo there (it's private, so sign in to GitHub first):
 
    ```bash
-   git clone -b appwrite-messaging https://github.com/ArnabChatterjee20k/MisterMime.git
+   git clone https://github.com/ArnabChatterjee20k/MisterMime.git
    cd MisterMime
    ```
 
