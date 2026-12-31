@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { fakeAppwrite } from "../hub/fake-appwrite";
 import { HUB_NAME } from "./agents";
-import { deliver, envelope, history, HUMAN, LOOK_BACK, RECENT, type Intent } from "./messages";
+import { deliver, envelope, history, HUMAN, RECENT, type Intent } from "./messages";
+import { LOOK_BACK } from "./needs";
 
 function bus() {
   const appwrite = fakeAppwrite();

@@ -11,7 +11,7 @@ import { SignIn } from "./components/SignIn";
 import { TopBar } from "./components/TopBar";
 import { teamOf } from "./epics";
 import { useHub, useStored } from "./hub";
-import { pendingNeeds, unreadFrom, type Need } from "./model";
+import { addDismissed, pendingNeeds, removeDismissed, sortNeeds, unreadFrom, type Dismissed, type Need, type SortedNeeds } from "./model";
 import { openView, useView } from "./route";
 
 const prefersStill = () => {
@@ -53,12 +53,32 @@ function Dashboard({ email, hub, onSignOut, motion, onMotion }: DashboardProps) 
     if (openAgent) setReadAt((previous) => ({ ...previous, [openAgent]: Date.now() }));
   }, [openAgent, messages.length, setReadAt]);
 
-  const needs = useMemo(() => pendingNeeds(messages), [messages]);
+  const [dismissed, setDismissed] = useStored<Dismissed>("mime.dismissed", {});
+  const [undoable, setUndoable] = useState<string[]>([]);
+  const waiting = useMemo(() => pendingNeeds(messages), [messages]);
+  const known = status === "ready" ? agents : undefined;
+  const needs = useMemo(() => sortNeeds(waiting, { agents: known, dismissed, undoable, now }), [waiting, known, dismissed, undoable, now]);
   const team = useMemo(() => teamOf(agents, messages, needs), [agents, messages, needs]);
   const unread = (name: string) => (openAgent === name ? 0 : unreadFrom(messages, name, readAt[name] ?? 0));
 
-  const queue = (items: Need[]) => (
-    <NeedsQueue needs={items} agents={agents} epicOf={team.epicOf} now={now} motion={motion} send={send} />
+  const dismiss = (items: Need[]) => {
+    setDismissed((previous) => addDismissed(previous, items));
+    setUndoable(items.map(({ message }) => message.id));
+  };
+  const queue = (items: SortedNeeds, epic?: string) => (
+    <NeedsQueue
+      needs={items}
+      waiting={waiting}
+      epic={epic}
+      agents={agents}
+      epicOf={team.epicOf}
+      now={now}
+      motion={motion}
+      send={send}
+      onDismiss={dismiss}
+      onUndo={(undone) => setDismissed((previous) => removeDismissed(previous, undone))}
+      onUndoOver={() => setUndoable([])}
+    />
   );
 
   return (
@@ -78,7 +98,7 @@ function Dashboard({ email, hub, onSignOut, motion, onMotion }: DashboardProps) 
           onClose={closeMenu}
         />
         <main className="main">
-          <TopBar status={status} team={team} agents={agents} needs={needs.length} motion={motion} menuOpen={menuOpen} onMenu={() => setMenuOpen(true)} />
+          <TopBar status={status} team={team} agents={agents} needs={needs} motion={motion} menuOpen={menuOpen} onMenu={() => setMenuOpen(true)} />
           <ConnectionStatus status={status} />
           {view.kind === "overview" && (
             <Overview

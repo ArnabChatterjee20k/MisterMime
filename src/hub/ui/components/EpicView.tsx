@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { busiestFirst, stateCounts, type Epic } from "../epics";
 import type { HubStatus } from "../hub";
-import { pluralize, type Need } from "../model";
+import { pluralize, type SortedNeeds } from "../model";
 import { AgentLink } from "./AgentLink";
 import { Waiting } from "./ConnectionStatus";
 import { EpicMessages } from "./EpicMessages";
@@ -11,7 +11,7 @@ type Props = {
   // Missing while the list loads, and for an epic that doesn't exist (any more).
   epic: Epic | undefined;
   status: HubStatus;
-  queue: (needs: Need[]) => ReactNode;
+  queue: (needs: SortedNeeds, epic: string) => ReactNode;
   unread: (name: string) => number;
   motion: boolean;
   now: number;
@@ -51,7 +51,7 @@ export function EpicView({ name, epic, status, queue, unread, motion, now }: Pro
         <p className="subtitle">{workers.length ? `${pluralize(workers.length, "worker")}: ${states}` : "No workers yet"}</p>
       </header>
 
-      {epic.needs.length > 0 && queue(epic.needs)}
+      {Object.values(epic.needs).some((list) => list.length > 0) && queue(epic.needs, epic.name)}
 
       <div className="epic-cols">
         <div className="epic-members">

@@ -2,6 +2,10 @@ import { HUMAN, type Envelope } from "./envelope";
 
 // What waits for the human, worked out from the messages alone. The hub and the page both use it.
 
+// How many of the newest messages the hub searches for requests that still wait for the human. That takes
+// one request to Appwrite per 100 messages, so at most 10.
+export const LOOK_BACK = 1000;
+
 const WAITING: Envelope["intent"][] = ["ask", "needs_decision", "blocked"];
 const QUOTE_LENGTH = 120;
 

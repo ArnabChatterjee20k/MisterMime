@@ -148,3 +148,108 @@ for (const [size, viewport] of Object.entries({ desktop: { width: 1440, height: 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }
+
+const older = (page: Page) => queue(page).getByRole("group").filter({ has: page.locator("summary", { hasText: "Older" }) });
+const openOlder = (page: Page) => queue(page).locator("summary", { hasText: "Older" }).click();
+const pill = (page: Page, name: string) => page.getByRole("link", { name, exact: true });
+
+test("only requests from today count, wherever they are counted", async ({ page }) => {
+  await open(page, "old-needs");
+  await expect(queue(page).getByRole("heading", { name: "Needs you 2" })).toBeVisible();
+  await expect(queue(page).getByRole("listitem")).toHaveCount(2);
+  await expect(pill(page, "2 things need you")).toBeVisible();
+  await expect(queue(page).locator("summary")).toHaveText("Older · 3");
+
+  // A request from today makes an epic with nobody online a running one. Old requests don't.
+  const running = page.getByRole("region", { name: "Epics", exact: true });
+  await expect(running.getByRole("link", { name: /atlas/ }).first()).toBeVisible();
+  await expect(running.getByRole("link", { name: /lantern/ }).first()).toBeVisible();
+  await expect(running.getByRole("link", { name: /meadow/ })).toHaveCount(0);
+  await expect(running.getByText("1 thing needs you")).toHaveCount(2);
+});
+
+test("a removed agent's requests are left out", async ({ page }) => {
+  await open(page, "old-needs");
+  await openOlder(page);
+  await expect(queue(page).getByRole("listitem")).toHaveCount(5);
+  await expect(queue(page)).not.toContainText("harbor-forms");
+});
+
+test("an older request can still be answered", async ({ page }) => {
+  await open(page, "old-needs");
+  await openOlder(page);
+  await reply(page, "Should the parser accept tabs?").fill("Yes");
+  await reply(page, "Should the parser accept tabs?").press("Enter");
+  await expect(item(page, "Should the parser accept tabs?")).toHaveCount(0);
+  await expect(queue(page).locator("summary")).toHaveText("Older · 2");
+});
+
+test("dismisses a request without sending anything, for good", async ({ page }) => {
+  await open(page, "old-needs");
+  await button(page, "Ship the new tiles", "Dismiss").click();
+  await expect(item(page, "Ship the new tiles")).toContainText("Dismissed");
+  await expect(item(page, "Ship the new tiles")).toBeFocused();
+  await expect(pill(page, "1 thing needs you")).toBeVisible();
+
+  await page.goto("/?scenario=old-needs#/agent/atlas-coordinator");
+  await page.reload();
+  await expect(page.getByRole("main").getByText("Ship the new tiles")).toBeVisible();
+  await expect(page.getByRole("main").getByText(/Approved|Denied/)).toHaveCount(0);
+  await expect(pill(page, "1 thing needs you")).toBeVisible();
+});
+
+test("undoes a dismissal with the keyboard", async ({ page }) => {
+  await open(page, "old-needs");
+  await button(page, "Ship the new tiles", "Dismiss").focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(button(page, "Ship the new tiles", "Undo")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(item(page, "Ship the new tiles")).toBeFocused();
+  await expect(button(page, "Ship the new tiles", "Approve")).toBeVisible();
+  await expect(pill(page, "2 things need you")).toBeVisible();
+});
+
+test("the time to undo passes, but not while Undo has the focus", async ({ page }) => {
+  await page.clock.install();
+  await open(page, "old-needs");
+  await button(page, "Ship the new tiles", "Dismiss").focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(button(page, "Ship the new tiles", "Undo")).toBeFocused();
+  await page.clock.runFor(30_000);
+  await expect(button(page, "Ship the new tiles", "Undo")).toBeFocused();
+  await item(page, "Ship the new tiles").focus();
+  await page.clock.runFor(11_000);
+  await expect(item(page, "Ship the new tiles")).toHaveCount(0);
+  await expect(item(page, "Should wide tables")).toBeFocused();
+});
+
+test("dismisses all the older ones at once, and undoes it", async ({ page }) => {
+  await open(page, "old-needs");
+  await openOlder(page);
+  await older(page).getByRole("button", { name: "Dismiss all" }).click();
+  await expect(older(page)).toContainText("Dismissed 3 older requests");
+  await expect(queue(page).getByRole("listitem")).toHaveCount(2);
+  await older(page).getByRole("button", { name: "Undo" }).click();
+  await expect(queue(page).getByRole("listitem")).toHaveCount(5);
+});
+
+test("with only older ones left, says so and doesn't say all clear", async ({ page }) => {
+  await open(page, "old-needs");
+  await button(page, "Ship the new tiles", "Dismiss").click();
+  await button(page, "Should wide tables", "Dismiss").click();
+  await expect(queue(page)).toContainText("Nothing new is waiting on you, only 3 requests older than a day.");
+  await expect(pill(page, "3 older requests")).toBeVisible();
+  await expect(page.getByText("All clear")).toHaveCount(0);
+
+  await openOlder(page);
+  await older(page).getByRole("button", { name: "Dismiss all" }).click();
+  await expect(queue(page)).toContainText("All clear");
+  await expect(pill(page, "All clear")).toBeVisible();
+});
+
+test("an epic with only old requests still lists them", async ({ page }) => {
+  await open(page, "old-needs", "epic/meadow");
+  await expect(queue(page)).toContainText("Nothing new is waiting on you in meadow, only 2 requests older than a day.");
+});

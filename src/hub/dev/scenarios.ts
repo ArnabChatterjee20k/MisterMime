@@ -34,7 +34,8 @@ type Line = [minutesAgo: number, from: string, to: string, body: string, extra?:
 function conversation(now: number, lines: Line[]): Envelope[] {
   return lines
     .map(([minutesAgo, from, to, body, extra], index) => ({
-      id: `message-${index}`,
+      // Differs between scenarios, as they share what the browser stores by id.
+      id: `${from}-${minutesAgo}-${index}`,
       from,
       to,
       body,
@@ -194,6 +195,27 @@ function manyAgents(now: number): Bus {
   };
 }
 
+const HOUR = 60;
+const DAY = 24 * HOUR;
+
+// One epic is running. Of the two with nobody online, one still waits for an answer from today. "harbor-forms"
+// was removed from the bus.
+function oldRequests(now: number): Bus {
+  const offline = (name: string) => epic(now, name, ["parser", "printer"]).map((a): AgentStatus => ({ ...a, online: false, presence: null }));
+  return {
+    agents: [...epic(now, "atlas", ATLAS), ...offline("lantern"), ...offline("meadow")],
+    messages: conversation(now, [
+      [20 * DAY, "meadow-parser", "you", "Should the parser accept tabs?", { intent: "ask" }],
+      [19 * DAY, "meadow-coordinator", "you", "Merge the parser before the printer?", { intent: "needs_decision", thread: "merge-order" }],
+      [12 * DAY, "harbor-forms", "you", "Which form library do we use?", { intent: "ask" }],
+      [3 * DAY, "atlas-search", "you", "I can't reach the test index.", { intent: "blocked", thread: "index" }],
+      [5 * HOUR, "lantern-printer", "you", "Should wide tables wrap or scroll?", { intent: "ask", thread: "tables" }],
+      [2 * HOUR, "harbor-forms", "you", "May I drop the old form?", { intent: "needs_decision" }],
+      [12, "atlas-coordinator", "you", "Ship the new tiles today? I recommend yes.", { intent: "needs_decision", thread: "release" }],
+    ]),
+  };
+}
+
 const nothing = (): Bus => ({ agents: [], messages: [] });
 
 export const SCENARIOS: Record<string, Scenario> = {
@@ -203,6 +225,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   offline: { about: "one epic with two workers offline, one with nobody online, and two offline agents outside them", bus: someOffline },
   many: { about: "over 100 agents: four finished epics, two running ones, and two agents outside them", bus: manyAgents },
   needs: { about: "a decision, a blocked worker and a question wait for you; one decision is answered", bus: needsYou },
+  "old-needs": { about: "requests from today and from weeks ago, in a running epic, two with nobody online, and from a removed agent", bus: oldRequests },
   long: { about: "long messages, code, a long link and a long agent name", bus: longMessages },
   history: { about: "400 messages", bus: longHistory },
   slow: { about: "each request takes 3 seconds", bus: oneEpic, latency: 3000 },

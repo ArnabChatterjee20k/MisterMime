@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { ID, Query } from "node-appwrite";
 import type { AppwriteServer } from "./appwrite";
 import { HUB_NAME, nameFor, userIdFor } from "./agents";
-import { waiting } from "./needs";
+import { LOOK_BACK, waiting } from "./needs";
 import { listAll } from "./pages";
 import { EVERYONE_TOPIC } from "./provision";
 import { EVERYONE, findEnvelope, fromNotification, HUMAN, INTENTS, type Envelope, type Intent } from "./envelope";
@@ -35,10 +35,8 @@ export async function deliver(server: AppwriteServer, message: Envelope, recipie
   });
 }
 
-// How many of the newest messages the hub returns, and how far back it looks for requests that still wait
-// for the human. Looking back takes one request to Appwrite per 100 messages, so at most 10.
+// How many of the newest messages the hub returns, whether or not they wait for the human.
 export const RECENT = 50;
-export const LOOK_BACK = 1000;
 
 // The newest messages, and older ones that still wait for the human, oldest first.
 export async function history(server: AppwriteServer): Promise<Envelope[]> {

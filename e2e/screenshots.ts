@@ -19,6 +19,7 @@ const SHOTS: [name: string, scenario: string, at?: string][] = [
   ["everyone", "epic", "everyone"],
   ["offline", "offline"],
   ["needs-you", "needs"],
+  ["old-needs", "old-needs"],
   ["decision", "needs", "agent/atlas-coordinator"],
   ["long-messages", "long", "agent/atlas-tiles"],
   ["long-history", "history", "agent/atlas-tiles"],
