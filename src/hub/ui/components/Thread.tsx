@@ -1,20 +1,20 @@
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { AgentStatus } from "../../../lib/hub-client";
+import type { AgentStatus, SendInput } from "../../../lib/hub-client";
 import type { Envelope } from "../../../lib/messages";
-import { dayOf, pluralize, robotStatus, YOU } from "../model";
+import { dayOf, pluralize, robotStatus, YOU, type Requests } from "../model";
 import { NoMessages } from "./ConnectionStatus";
-import { MessageRows, useRows, type Reply } from "./Message";
+import { MessageRows, useRows } from "./Message";
 
 type Props = {
   messages: Envelope[];
-  waiting: ReadonlySet<string>;
+  requests: Requests;
   agents: AgentStatus[];
   // The agent it is with, or undefined for messages to everyone.
   name: string | undefined;
   today: string;
   // Changes when you send from the message box: that takes you to the newest message.
   sent: number;
-  onReply: Reply;
+  send: (input: SendInput) => Promise<Envelope>;
 };
 
 // How far from the end still counts as reading the newest message.
@@ -22,13 +22,13 @@ const NEAR = 40;
 
 // The messages of one conversation, oldest first. It follows new ones only while you are at the end.
 // Memoized, so typing doesn't draw every message again.
-export const Thread = memo(function Thread({ messages, waiting, agents, name, today, sent, onReply }: Props) {
+export const Thread = memo(function Thread({ messages, requests, agents, name, today, sent, send }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
   // The newest message when you left the end, or null while you are there.
   const [left, setLeft] = useState<string | null>(null);
   const newest = messages.at(-1)?.id;
-  const rows = useRows(messages, waiting);
+  const rows = useRows(messages, requests.listed);
 
   const toEnd = () => {
     atEnd.current = true;
@@ -62,7 +62,7 @@ export const Thread = memo(function Thread({ messages, waiting, agents, name, to
           </div>
         )}
         <ol>
-          <MessageRows rows={rows} waiting={waiting} today={today} here={name} robotOf={robotOf} onReply={onReply} />
+          <MessageRows rows={rows} requests={requests} today={today} here={name} robotOf={robotOf} send={send} />
         </ol>
       </div>
       {left && (

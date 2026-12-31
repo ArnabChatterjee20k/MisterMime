@@ -11,7 +11,7 @@ import { SignIn } from "./components/SignIn";
 import { TopBar } from "./components/TopBar";
 import { teamOf } from "./epics";
 import { useHub, useStored } from "./hub";
-import { pendingNeeds, unreadFrom, type Need } from "./model";
+import { addDismissed, pendingNeeds, removeDismissed, sortNeeds, unreadFrom, type Dismissed, type Need, type Requests, type SortedNeeds } from "./model";
 import { openView, useView } from "./route";
 
 const prefersStill = () => {
@@ -54,11 +54,37 @@ function Dashboard({ email, hub, onSignOut, motion, onMotion }: DashboardProps) 
     if (openAgent) setReadAt((previous) => ({ ...previous, [openAgent]: Date.now() }));
   }, [openAgent, messages.length, setReadAt]);
 
-  const needs = useMemo(() => pendingNeeds(messages), [messages]);
+  const [dismissed, setDismissed] = useStored<Dismissed>("mime.dismissed", {});
+  const [undoable, setUndoable] = useState<string[]>([]);
+  const waiting = useMemo(() => pendingNeeds(messages), [messages]);
+  const known = status.agents === "ready" ? agents : undefined;
+  const needs = useMemo(() => sortNeeds(waiting, { agents: known, dismissed, undoable, now }), [waiting, known, dismissed, undoable, now]);
+  const requests = useMemo<Requests>(
+    () => ({ unanswered: waiting, listed: new Set([...needs.current, ...needs.older].map(({ message }) => message.id)) }),
+    [waiting, needs],
+  );
   const team = useMemo(() => teamOf(agents, messages, needs), [agents, messages, needs]);
   const unread = (name: string) => (openAgent === name ? 0 : unreadFrom(messages, name, readAt[name] ?? 0));
 
-  const queue = (items: Need[]) => <NeedsQueue needs={items} agents={agents} epicOf={team.epicOf} now={now} motion={motion} />;
+  const dismiss = (items: Need[]) => {
+    setDismissed((previous) => addDismissed(previous, items));
+    setUndoable(items.map(({ message }) => message.id));
+  };
+  const queue = (items: SortedNeeds, epic?: string) => (
+    <NeedsQueue
+      needs={items}
+      waiting={waiting}
+      epic={epic}
+      agents={agents}
+      epicOf={team.epicOf}
+      now={now}
+      motion={motion}
+      send={send}
+      onDismiss={dismiss}
+      onUndo={(undone) => setDismissed((previous) => removeDismissed(previous, undone))}
+      onUndoOver={() => setUndoable([])}
+    />
+  );
 
   return (
     <HubContext value={context}>
@@ -77,7 +103,7 @@ function Dashboard({ email, hub, onSignOut, motion, onMotion }: DashboardProps) 
           onClose={closeMenu}
         />
         <main className="main">
-          <TopBar allClear={status.messages === "ready" && !link.trouble} team={team} agents={agents} needs={needs.length} motion={motion} menuOpen={menuOpen} onMenu={() => setMenuOpen(true)} />
+          <TopBar allClear={status.messages === "ready" && !link.trouble} team={team} agents={agents} needs={needs} motion={motion} menuOpen={menuOpen} onMenu={() => setMenuOpen(true)} />
           <ConnectionStatus />
           {view.kind === "overview" && (
             <Overview
@@ -100,6 +126,7 @@ function Dashboard({ email, hub, onSignOut, motion, onMotion }: DashboardProps) 
               status={status.agents}
               epic={team.epics.find((epic) => epic.name === view.name)}
               queue={queue}
+              requests={requests}
               unread={unread}
               motion={motion}
               now={now}
@@ -111,6 +138,7 @@ function Dashboard({ email, hub, onSignOut, motion, onMotion }: DashboardProps) 
               agents={agents}
               epic={view.kind === "agent" ? team.epicOf(view.name) : undefined}
               messages={messages}
+              requests={requests}
               motion={motion}
               send={send}
               onRemove={async (name) => {

@@ -1,8 +1,11 @@
 import type { AgentStatus } from "../../lib/hub-client";
 import type { Envelope, Intent } from "../../lib/messages";
 import { toMembership } from "../../lib/membership";
+import { LOOK_BACK, waiting } from "../../lib/needs";
 import type { EpicRole, PresenceEntry } from "../../lib/presence";
 import type { RobotStatus } from "./components/Robot";
+
+export { isAnswered } from "../../lib/needs";
 
 export const YOU = "you";
 export const EVERYONE = "*";
@@ -49,29 +52,68 @@ export const INTENT_STYLE: Record<Intent, { label: string; bg: string; fg: strin
   blocked: { label: "Blocked", bg: "#331414", fg: "#f98b8b" },
 };
 
-export type Need = { message: Envelope; kind: "decision" | "question" };
+export type Need = { message: Envelope };
 
-// An agent's question or decision request to you is waiting until you reply to that agent on the
-// same thread. Newest first.
-export function pendingNeeds(messages: Envelope[]): Need[] {
-  const needs: Need[] = [];
-  messages.forEach((message, index) => {
-    if (message.to !== YOU || message.from === YOU) return;
-    if (message.intent !== "ask" && message.intent !== "needs_decision" && message.intent !== "blocked") return;
-    const answered = messages
-      .slice(index + 1)
-      .some((later) => later.from === YOU && later.to === message.from && later.thread === message.thread);
-    if (!answered) needs.push({ message, kind: message.intent === "ask" ? "question" : "decision" });
-  });
-  return needs.reverse();
+// Every request without an answer, newest first. lib/needs.ts says what counts as an answer. What the page
+// lists and counts is decided by sortNeeds.
+export const pendingNeeds = (messages: Envelope[]): Need[] =>
+  waiting(messages)
+    .map((message) => ({ message }))
+    .reverse();
+
+// Requests you dismissed in this browser: message id to the message's time.
+export type Dismissed = Record<string, string>;
+
+export type SortedNeeds = {
+  // What every count and "running" epic goes by.
+  current: Need[];
+  // Probably settled long ago, in the agent's own terminal, which the bus never sees. Listed, never counted.
+  older: Need[];
+  // Dismissed a moment ago, so it can still be undone. Never counted.
+  undoable: Need[];
+};
+
+// What a list of messages has to know about the requests in it.
+export type Requests = {
+  // Every request without an answer, the dismissed ones too.
+  unanswered: Need[];
+  // The ids of those that "Needs you" lists, current or older.
+  listed: ReadonlySet<string>;
+};
+
+const OLD_AFTER = 24 * 60 * 60 * 1000;
+
+export const isOld = ({ message }: Need, now: number) => now - Date.parse(message.ts) > OLD_AFTER;
+
+type SortBy = {
+  // Leave out unless the list has loaded: a request from an agent that isn't on it can't be answered.
+  agents: AgentStatus[] | undefined;
+  dismissed: Dismissed;
+  undoable: string[];
+  now: number;
+};
+
+// The one place that decides whether a request is current, older or hidden.
+export function sortNeeds(needs: Need[], { agents, dismissed, undoable, now }: SortBy): SortedNeeds {
+  const names = agents && new Set(agents.map((agent) => agent.name));
+  const reachable = needs.filter(({ message }) => !names || names.has(message.from));
+  const kept = reachable.filter(({ message }) => !(message.id in dismissed));
+  return {
+    current: kept.filter((need) => !isOld(need, now)),
+    older: kept.filter((need) => isOld(need, now)),
+    undoable: reachable.filter(({ message }) => message.id in dismissed && undoable.includes(message.id)),
+  };
 }
 
-export function isAnswered(messages: Envelope[], message: Envelope) {
-  const index = messages.indexOf(message);
-  return messages
-    .slice(index + 1)
-    .some((later) => later.from === YOU && later.to === message.from && later.thread === message.thread);
+// The hub looks for requests in its newest LOOK_BACK messages only, so older dismissals can be forgotten.
+export function addDismissed(dismissed: Dismissed, needs: Need[]): Dismissed {
+  const all = { ...dismissed, ...Object.fromEntries(needs.map(({ message }) => [message.id, message.ts])) };
+  const newestFirst = Object.entries(all).sort(([, a], [, b]) => Date.parse(b) - Date.parse(a));
+  return Object.fromEntries(newestFirst.slice(0, LOOK_BACK));
 }
+
+export const removeDismissed = (dismissed: Dismissed, needs: Need[]): Dismissed =>
+  Object.fromEntries(Object.entries(dismissed).filter(([id]) => !needs.some(({ message }) => message.id === id)));
 
 export const conversationWith = (messages: Envelope[], name: string) =>
   messages.filter((m) => m.from === name || m.to === name);

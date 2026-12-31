@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { AgentStatus } from "../../../lib/hub-client";
 import { waitingText, type Team } from "../epics";
+import { pluralize, type SortedNeeds } from "../model";
 import { openView, epicHref } from "../route";
 import { AgentLink } from "./AgentLink";
 import { MenuIcon, SearchIcon } from "./Icons";
@@ -10,7 +11,7 @@ type Props = {
   allClear: boolean;
   team: Team;
   agents: AgentStatus[];
-  needs: number;
+  needs: SortedNeeds;
   motion: boolean;
   menuOpen: boolean;
   onMenu: () => void;
@@ -46,6 +47,9 @@ export function TopBar({ allClear, team, agents, needs, motion, menuOpen, onMenu
       window.removeEventListener("pointerdown", outside);
     };
   }, []);
+
+  const count = needs.current.length;
+  const old = needs.older.length;
 
   const q = query.trim().toLowerCase();
   const epics = q ? team.epics.filter((epic) => epic.name.toLowerCase().includes(q)) : [];
@@ -97,16 +101,20 @@ export function TopBar({ allClear, team, agents, needs, motion, menuOpen, onMenu
         )}
       </div>
       {/* "All clear" is only true once everything has loaded. */}
-      {(needs > 0 || allClear) && (
+      {(count > 0 || old > 0 || allClear) && (
         <a
-          className={needs ? "need-pill has-needs" : "need-pill"}
+          className={count ? "need-pill has-needs" : "need-pill"}
           href="#/"
-          aria-label={needs ? waitingText(needs) : "All clear"}
+          aria-label={count ? waitingText(count) : old ? pluralize(old, "older request") : "All clear"}
           onClick={() => document.getElementById("needs-title")?.scrollIntoView({ block: "center" })}
         >
-          {needs ? (
+          {count ? (
             <>
-              {needs} <span className="pill-more">{waitingText(needs).replace(/^\d+ /, "")}</span>
+              {count} <span className="pill-more">{waitingText(count).replace(/^\d+ /, "")}</span>
+            </>
+          ) : old ? (
+            <>
+              {old} older <span className="pill-more">{old === 1 ? "request" : "requests"}</span>
             </>
           ) : (
             "All clear"

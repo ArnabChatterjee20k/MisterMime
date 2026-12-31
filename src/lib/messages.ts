@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { ID, Query } from "node-appwrite";
 import type { AppwriteServer } from "./appwrite";
 import { HUB_NAME, nameFor, userIdFor } from "./agents";
+import { LOOK_BACK, waiting } from "./needs";
+import { listAll } from "./pages";
 import { EVERYONE_TOPIC } from "./provision";
 import { EVERYONE, findEnvelope, fromNotification, HUMAN, INTENTS, type Envelope, type Intent } from "./envelope";
 
@@ -33,11 +35,17 @@ export async function deliver(server: AppwriteServer, message: Envelope, recipie
   });
 }
 
-export async function history(server: AppwriteServer, limit = 50): Promise<Envelope[]> {
-  const { messages } = await server.messaging.listMessages({
-    queries: [Query.equal("providerType", ["push"]), Query.orderDesc("$createdAt"), Query.limit(limit)],
-  });
-  return messages
+// How many of the newest messages the hub returns, whether or not they wait for the human.
+export const RECENT = 50;
+
+// The newest messages, and older ones that still wait for the human, oldest first.
+export async function history(server: AppwriteServer): Promise<Envelope[]> {
+  const stored = await listAll(
+    async (queries) => (await server.messaging.listMessages({ queries })).messages,
+    [Query.equal("providerType", ["push"]), Query.orderDesc("$createdAt")],
+    LOOK_BACK,
+  );
+  const messages = stored
     .map((message) => {
       const recipient = nameFor(message.users[0] ?? "");
       const to = message.topics.includes(EVERYONE_TOPIC) ? EVERYONE : !recipient || recipient === HUB_NAME ? HUMAN : recipient;
@@ -46,4 +54,6 @@ export async function history(server: AppwriteServer, limit = 50): Promise<Envel
     })
     .filter((message): message is Envelope => message !== null)
     .reverse();
+  const open = new Set(waiting(messages));
+  return messages.filter((message, index) => index >= messages.length - RECENT || open.has(message));
 }

@@ -34,7 +34,9 @@
 .message-body { max-width: 100%; font-size: 14.5px; line-height: 1.55; color: #e4e4e7; }
 .message[data-kind="report"] .message-body { color: var(--text2); }
 .message:is([data-kind="done"], [data-kind="needs_decision"], [data-kind="blocked"], [data-waiting]) .message-body { width: 100%; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--kind) 35%, transparent); border-left: 3px solid var(--kind); border-radius: 6px 12px 12px 6px; background: color-mix(in srgb, var(--kind-bg) 60%, var(--bg)); }
-.message-actions { display: flex; gap: 8px; }
+.message:focus { outline: 0; }
+.message-answer { width: 100%; }
+.message-answer .answer { margin-top: 4px; }
 .resolved { font-size: 12.5px; color: #6ee7a0; }
 .text-button { margin-top: 6px; padding: 4px 0; border: 0; background: none; color: var(--accent); font-size: 13px; font-weight: 500; cursor: pointer; }
 .text-button:hover { text-decoration: underline; }

@@ -1,16 +1,16 @@
 import type { AgentStatus } from "../../lib/hub-client";
 import type { Envelope } from "../../lib/messages";
 import type { RobotStatus } from "./components/Robot";
-import { groupByEpic, pluralize, robotStatus, type EpicMember, type Need } from "./model";
+import { groupByEpic, pluralize, robotStatus, type EpicMember, type Need, type SortedNeeds } from "./model";
 
 export type Epic = {
   name: string;
-  // Someone is online, or something waits for you. Agents are never deleted by themselves, so most epics are old ones.
+  // Someone is online, or something current waits for you. Agents are never deleted by themselves, so most epics are old ones.
   running: boolean;
   coordinator: AgentStatus | undefined;
   // Everyone else, in groupByEpic's order.
   workers: EpicMember[];
-  needs: Need[];
+  needs: SortedNeeds;
   // From or to a member, oldest first.
   messages: Envelope[];
   latest: { kind: "result" | "update"; message: Envelope } | undefined;
@@ -24,7 +24,7 @@ export type Team = {
 };
 
 // Epics as the page shows them. Who belongs to which epic comes only from groupByEpic.
-export function teamOf(agents: AgentStatus[], messages: Envelope[], needs: Need[]): Team {
+export function teamOf(agents: AgentStatus[], messages: Envelope[], needs: SortedNeeds): Team {
   const { epics, rest } = groupByEpic(agents);
   const membership = new Map(epics.flatMap(({ epic, members }) => members.map(({ agent }) => [agent.name, epic] as const)));
 
@@ -36,12 +36,13 @@ export function teamOf(agents: AgentStatus[], messages: Envelope[], needs: Need[
       const coordinators = members.filter((member) => member.role === "coordinator");
       const lead = coordinators.find((member) => member.agent.online) ?? coordinators[0];
       const own = messages.filter((message) => inEpic(message.from) || inEpic(message.to));
-      const waiting = needs.filter((need) => inEpic(need.message.from));
+      const asked = (list: Need[]) => list.filter((need) => inEpic(need.message.from));
+      const waiting = { current: asked(needs.current), older: asked(needs.older), undoable: asked(needs.undoable) };
       const result = own.findLast((message) => message.intent === "done" && inEpic(message.from));
       const update = own.findLast((message) => message.intent === "report" && message.from === lead?.agent.name);
       return {
         name: epic,
-        running: waiting.length > 0 || members.some((member) => member.agent.online),
+        running: waiting.current.length > 0 || members.some((member) => member.agent.online),
         coordinator: lead?.agent,
         workers: members.filter((member) => member !== lead),
         needs: waiting,

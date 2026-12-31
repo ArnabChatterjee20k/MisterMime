@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 import type { AgentStatus } from "../../lib/hub-client";
 import type { PresenceMeta } from "../../lib/presence";
 import { toMembership } from "../../lib/membership";
-import { groupByEpic, withPresence } from "./model";
+import { LOOK_BACK } from "../../lib/needs";
+import { addDismissed, groupByEpic, removeDismissed, sortNeeds, withPresence, type Need } from "./model";
 
 const agent = (name: string, meta?: Partial<PresenceMeta>): AgentStatus => ({
   name,
@@ -88,4 +89,42 @@ test("going offline keeps the epic; coming back takes the one the agent now publ
   expect(withPresence(gone, moved.presence!, true)).toEqual(moved);
   const left = agent("waf-1", { harness: "Claude Code" });
   expect(withPresence(gone, left.presence!, true)).toEqual(left);
+});
+
+const NOW = Date.parse("2030-01-15T12:00:00Z");
+const HOUR = 60 * 60 * 1000;
+const need = (id: string, hoursAgo: number, from = "atlas-tiles"): Need => ({
+  message: { id, from, to: "you", thread: "direct", intent: "ask", body: id, ts: new Date(NOW - hoursAgo * HOUR).toISOString() },
+});
+const AGENTS = [agent("atlas-tiles")];
+const sorted = (needs: Need[], more: Partial<Parameters<typeof sortNeeds>[1]> = {}) => {
+  const lists = sortNeeds(needs, { agents: AGENTS, dismissed: {}, undoable: [], now: NOW, ...more });
+  return Object.fromEntries(Object.entries(lists).map(([name, list]) => [name, list.map(({ message }) => message.id)]));
+};
+
+test("a request becomes older after a day", () => {
+  expect(sorted([need("new", 1), need("a-day", 24), need("old", 24.1)])).toEqual({ current: ["new", "a-day"], older: ["old"], undoable: [] });
+});
+
+test("requests from removed agents are left out, but only once the agent list has loaded", () => {
+  const needs = [need("here", 1), need("gone", 1, "harbor-forms"), need("gone-old", 48, "harbor-forms")];
+  expect(sorted(needs)).toEqual({ current: ["here"], older: [], undoable: [] });
+  expect(sorted(needs, { agents: undefined })).toEqual({ current: ["here", "gone"], older: ["gone-old"], undoable: [] });
+  expect(sorted(needs, { agents: [] })).toEqual({ current: [], older: [], undoable: [] });
+});
+
+test("a dismissed request counts nowhere, and can be undone for a moment", () => {
+  const needs = [need("new", 1), need("old", 48)];
+  const dismissed = addDismissed({}, needs);
+  expect(sorted(needs, { dismissed })).toEqual({ current: [], older: [], undoable: [] });
+  expect(sorted(needs, { dismissed, undoable: ["old"] })).toEqual({ current: [], older: [], undoable: ["old"] });
+  expect(sorted(needs, { dismissed: removeDismissed(dismissed, [needs[0]!]) })).toEqual({ current: ["new"], older: [], undoable: [] });
+});
+
+test("the stored dismissals keep only the newest messages", () => {
+  const many = Array.from({ length: LOOK_BACK }, (_, index) => need(`m${index}`, index + 1));
+  const dismissed = addDismissed(addDismissed({}, many), [need("latest", 0)]);
+  expect(Object.keys(dismissed)).toHaveLength(LOOK_BACK);
+  expect("latest" in dismissed).toBe(true);
+  expect(`m${LOOK_BACK - 1}` in dismissed).toBe(false);
 });

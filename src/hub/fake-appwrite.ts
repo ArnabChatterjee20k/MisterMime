@@ -4,13 +4,16 @@ import type { PresenceMeta } from "../lib/presence";
 
 type FakeUser = { $id: string; $createdAt: string; name: string; labels: string[]; prefs: Record<string, unknown> };
 
-// The part of Appwrite that agents and presence need, in memory, for unit tests. As in Appwrite,
+type FakeMessage = { $id: string; $createdAt: string; topics: string[]; users: string[]; data: object };
+
+// The part of Appwrite that agents, presence and messages need, in memory, for unit tests. As in Appwrite,
 // updating labels or preferences replaces all of them, and a missing user is a 404. Lists come in pages
 // of 25 unless `limit` says otherwise, and `cursorAfter` starts after the item it names; other queries are
-// ignored. `calls` lists the requests made.
+// ignored, so messages always come newest first, the order the hub asks for. `calls` lists the requests made.
 export function fakeAppwrite() {
   const users = new Map<string, FakeUser>();
   const presences = new Map<string, { $id: string; userId: string; status: string; metadata: Partial<PresenceMeta>; $updatedAt: string }>();
+  const messages: FakeMessage[] = [];
   const calls: string[] = [];
   const at = "2030-01-15T12:00:00.000Z";
   const find = (userId: string) => {
@@ -57,7 +60,18 @@ export function fakeAppwrite() {
       createSession: called("users.createSession", () => ({ $id: "session", secret: "secret" })),
       createJWT: called("users.createJWT", () => ({ jwt: "jwt" })),
     },
-    messaging: { createSubscriber: called("messaging.createSubscriber", () => {}) },
+    messaging: {
+      createSubscriber: called("messaging.createSubscriber", () => {}),
+      createPush: called("messaging.createPush", ({ topics = [], users = [], data = {} }: Partial<FakeMessage>) => {
+        const message = { $id: `message-${messages.length}`, $createdAt: at, topics, users, data };
+        messages.unshift(message);
+        return message;
+      }),
+      listMessages: called("messaging.listMessages", ({ queries }: { queries?: string[] }) => ({
+        total: messages.length,
+        messages: page(messages, queries),
+      })),
+    },
     presences: {
       list: called("presences.list", ({ queries }: { queries?: string[] }) => ({ total: presences.size, presences: page([...presences.values()], queries) })),
     },

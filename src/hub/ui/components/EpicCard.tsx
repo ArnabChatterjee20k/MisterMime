@@ -15,7 +15,7 @@ export function EpicCard({ epic, motion, now }: { epic: Epic; motion: boolean; n
         <h3>
           <a href={epicHref(epic.name)}>{epic.name}</a>
         </h3>
-        {epic.needs.length > 0 && <span className="badge badge-need">{waitingText(epic.needs.length)}</span>}
+        {epic.needs.current.length > 0 && <span className="badge badge-need">{waitingText(epic.needs.current.length)}</span>}
       </header>
 
       <div className="epic-lead">

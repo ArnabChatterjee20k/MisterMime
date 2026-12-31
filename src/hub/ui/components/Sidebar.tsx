@@ -52,7 +52,7 @@ export function Sidebar({ status, team, view, unread, motion, onMotion, email, o
     const members = [...(epic.coordinator ? [epic.coordinator] : []), ...epic.workers.map((member) => member.agent)];
     const news = members.reduce((sum, agent) => sum + unread(agent.name), 0);
     const size = epic.workers.length ? pluralize(epic.workers.length, "worker") : "no workers";
-    const needs = epic.needs.length;
+    const needs = epic.needs.current.length;
     const label = [epic.name, size, needs ? waitingText(needs) : news > 0 && `${news} unread`].filter(Boolean).join(", ");
     const face = epic.coordinator ?? members[0];
     return (

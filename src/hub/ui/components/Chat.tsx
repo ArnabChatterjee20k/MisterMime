@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { AgentStatus, SendInput } from "../../../lib/hub-client";
 import type { Envelope } from "../../../lib/messages";
-import { broadcasts, conversationWith, dayOf, EVERYONE, pendingNeeds, robotStatus, STATUS_COLOR, statusText } from "../model";
+import { broadcasts, conversationWith, dayOf, EVERYONE, robotStatus, STATUS_COLOR, statusText, type Requests } from "../model";
 import { epicHref, type View } from "../route";
 import { SendIcon } from "./Icons";
 import { Robot } from "./Robot";
@@ -13,12 +13,13 @@ type Props = {
   // The epic the open agent belongs to.
   epic: string | undefined;
   messages: Envelope[];
+  requests: Requests;
   motion: boolean;
   send: (input: SendInput) => Promise<Envelope>;
   onRemove: (name: string) => Promise<void>;
 };
 
-export function Chat({ view, agents, epic, messages, motion, send, onRemove }: Props) {
+export function Chat({ view, agents, epic, messages, requests, motion, send, onRemove }: Props) {
   const [draft, setDraft] = useState("");
   // Removing asks once more inline: the first click arms it, the second removes.
   const [removing, setRemoving] = useState<"idle" | "armed" | "busy">("idle");
@@ -29,7 +30,6 @@ export function Chat({ view, agents, epic, messages, motion, send, onRemove }: P
   const agent = view.kind === "agent" ? agents.find((a) => a.name === view.name) : undefined;
   const target = view.kind === "agent" ? view.name : EVERYONE;
   const shown = useMemo(() => (target === EVERYONE ? broadcasts(messages) : conversationWith(messages, target)), [messages, target]);
-  const waiting = useMemo(() => new Set(pendingNeeds(messages).map((need) => need.message.id)), [messages]);
   const online = agents.filter((a) => a.online);
 
   useEffect(() => {
@@ -37,26 +37,14 @@ export function Chat({ view, agents, epic, messages, motion, send, onRemove }: P
     setError("");
   }, [target]);
 
-  const deliver = useCallback(
-    async (input: SendInput) => {
-      try {
-        setError("");
-        await send(input);
-        return true;
-      } catch (failure) {
-        setError(failure instanceof Error ? failure.message : String(failure));
-        return false;
-      }
-    },
-    [send],
-  );
-  const reply = useCallback(
-    async (message: Envelope, body: string) => void (await deliver({ to: message.from, thread: message.thread, intent: "report", body })),
-    [deliver],
-  );
-
   async function submit() {
-    if (!draft.trim() || !(await deliver({ to: target, body: draft.trim() }))) return;
+    if (!draft.trim()) return;
+    setError("");
+    try {
+      await send({ to: target, body: draft.trim() });
+    } catch (failure) {
+      return setError(failure instanceof Error ? failure.message : String(failure));
+    }
     setDraft("");
     setSent((count) => count + 1);
   }
@@ -132,12 +120,12 @@ export function Chat({ view, agents, epic, messages, motion, send, onRemove }: P
       <Thread
         key={target}
         messages={shown}
-        waiting={waiting}
+        requests={requests}
         agents={agents}
         name={view.kind === "agent" ? view.name : undefined}
         today={dayOf(Date.now())}
         sent={sent}
-        onReply={reply}
+        send={send}
       />
 
       <div className="composer">
