@@ -15,7 +15,7 @@ function gitBranch(cwd: string) {
   }
 }
 
-// The session's folder, plus its git branch when it is in a repo: `mistermime-appwrite-messaging`.
+// The session's folder, plus its git branch when it is in a repo: `mistermime-main`.
 // Stable across restarts, so messages queued while a session was closed reach it when it reopens.
 export function defaultAgentName(cwd = process.cwd()) {
   const folder = basename(cwd);

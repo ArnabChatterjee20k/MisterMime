@@ -1,6 +1,6 @@
 # MisterMime — Appwrite branch (ship plan)
 
-Branch `appwrite-messaging`. The Go broker is gone (kept on `master`). Appwrite Push
+Branch `main`. The Go broker is gone (kept on `go-migration`). Appwrite Push
 (a managed MQTT 5 broker) is the bus. Pattern copied from the working reference in
 `../mqtt-appwrite-testing/web-notification`.
 
