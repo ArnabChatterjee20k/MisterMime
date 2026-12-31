@@ -26,17 +26,31 @@ type Props = {
 };
 
 export function Sidebar({ status, team, view, unread, motion, onMotion, email, onSignOut, setupCommand, open, onClose }: Props) {
+  const menu = useRef<HTMLElement>(null);
   const close = useRef<HTMLButtonElement>(null);
 
-  // The open menu takes the focus, closes on Escape, and gives the focus back.
+  // The open menu takes the focus, closes on Escape, and gives the focus back. App makes the page behind it
+  // inert. Tab goes around inside, as the browser's own controls would be next.
   useEffect(() => {
     if (!open) return;
     const before = document.activeElement;
     close.current?.focus();
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") return onClose();
+      if (event.key !== "Tab") return;
+      const stops = [...menu.current!.querySelectorAll<HTMLElement>("a, button, summary")].filter((element) => element.checkVisibility());
+      const [from, to] = event.shiftKey ? [stops[0], stops.at(-1)] : [stops.at(-1), stops[0]];
+      if (document.activeElement !== from && menu.current!.contains(document.activeElement)) return;
+      event.preventDefault();
+      to?.focus();
+    };
+    // On a wide screen there is no menu to close, and the page must not stay inert.
+    const wide = window.matchMedia("(min-width: 761px)");
     window.addEventListener("keydown", onKey);
+    wide.addEventListener("change", onClose);
     return () => {
       window.removeEventListener("keydown", onKey);
+      wide.removeEventListener("change", onClose);
       if (before instanceof HTMLElement) before.focus();
     };
   }, [open, onClose]);
@@ -53,7 +67,7 @@ export function Sidebar({ status, team, view, unread, motion, onMotion, email, o
     const news = members.reduce((sum, agent) => sum + unread(agent.name), 0);
     const size = epic.workers.length ? pluralize(epic.workers.length, "worker") : "no workers";
     const needs = epic.needs.current.length;
-    const label = [epic.name, size, needs ? waitingText(needs) : news > 0 && `${news} unread`].filter(Boolean).join(", ");
+    const label = [epic.name, size, needs ? waitingText(needs) : news > 0 && pluralize(news, "new message")].filter(Boolean).join(", ");
     const face = epic.coordinator ?? members[0];
     return (
       <li key={epic.name}>
@@ -65,10 +79,10 @@ export function Sidebar({ status, team, view, unread, motion, onMotion, email, o
         >
           {face && <Robot seed={face.name} size={34} status={robotStatus(face)} motion={motion} />}
           <span className="agent-text">
-            <span className={epic.running ? "agent-name" : "agent-name is-off"}>{epic.name}</span>
+            <span className={epic.running ? "agent-name" : "agent-name is-off"}>{epic.name}</span>{" "}
             <span className="agent-sub">{size}</span>
-          </span>
-          {needs > 0 ? <span className="badge badge-need">{needs}</span> : news > 0 && <span className="badge badge-unread">{news}</span>}
+          </span>{" "}
+          {needs > 0 ? <span className="badge badge-need">{needs}</span> : news > 0 && <span className="badge badge-unread">{news} new</span>}
         </a>
       </li>
     );
@@ -86,7 +100,7 @@ export function Sidebar({ status, team, view, unread, motion, onMotion, email, o
   return (
     <>
       {open && <div className="backdrop" onClick={onClose} />}
-      <aside id="menu" className={open ? "side is-open" : "side"} aria-label="Menu">
+      <aside ref={menu} id="menu" className={open ? "side is-open" : "side"} aria-label="Menu">
         <div className="brand">
           <HubMark size={34} motion={motion} />
           <span className="brand-name">MisterMime</span>
@@ -95,12 +109,13 @@ export function Sidebar({ status, team, view, unread, motion, onMotion, email, o
           </button>
         </div>
 
-        <nav className="side-scroll" aria-label="Main">
-          <a className="nav" href="#/" aria-current={view.kind === "overview" ? "page" : undefined} onClick={onClose}>
+        {/* Also for a link to the view you are in, which changes nothing else. */}
+        <nav className="side-scroll" aria-label="Main" onClick={(event) => event.target instanceof Element && event.target.closest("a") && onClose()}>
+          <a className="nav" href="#/" aria-current={view.kind === "overview" ? "page" : undefined}>
             <GridIcon />
             Overview
           </a>
-          <a className="nav" href="#/everyone" aria-current={view.kind === "everyone" ? "page" : undefined} onClick={onClose}>
+          <a className="nav" href="#/everyone" aria-current={view.kind === "everyone" ? "page" : undefined}>
             <BroadcastIcon />
             Everyone
           </a>
@@ -141,9 +156,11 @@ export function Sidebar({ status, team, view, unread, motion, onMotion, email, o
               <span className="knob" />
             </span>
           </button>
-          <button type="button" className="me" onClick={onSignOut} title={`Signed in as ${email}`} aria-label={`Sign out ${email}`}>
+          <button type="button" className="me" onClick={onSignOut} title={`Signed in as ${email}`}>
             <span className="me-initial" aria-hidden="true">{email.slice(0, 1).toUpperCase()}</span>
-            Sign out
+            <span>
+              Sign out<span className="sr-only"> {email}</span>
+            </span>
           </button>
         </div>
       </aside>

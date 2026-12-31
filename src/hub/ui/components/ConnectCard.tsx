@@ -32,6 +32,9 @@ export function ConnectCard({ setupCommand }: { setupCommand: SetupCommand }) {
           {copied?.os === os ? (copied.ok ? "Copied setup command" : "Couldn't copy") : `Copy setup command for ${label}`}
         </button>
       ))}
+      <span className="sr-only" aria-live="polite">
+        {copied && (copied.ok ? "Copied" : "Couldn't copy")}
+      </span>
     </div>
   );
 }

@@ -73,7 +73,7 @@ export const Robot = memo(function Robot({ seed, size, status = "online", motion
 
   return (
     // Remount when motion flips, so SMIL animations restart from the new values.
-    <svg key={motion ? "moving" : "still"} width={size} height={size} viewBox="0 0 100 100" overflow="visible" role="img" aria-label={`${seed}, ${status}`}>
+    <svg key={motion ? "moving" : "still"} width={size} height={size} viewBox="0 0 100 100" overflow="visible" aria-hidden="true">
       <defs>
         <radialGradient id={id("head")} cx="0.32" cy="0.24" r="0.9">
           <stop offset="0" stopColor={mix(f.head, "#FFFFFF", 0.55)} />

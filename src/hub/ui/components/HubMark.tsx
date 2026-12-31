@@ -22,7 +22,7 @@ export function HubMark({ size, motion = true }: { size: number; motion?: boolea
     motion ? <animate attributeName="opacity" values="0.35;1;0.35" dur="1.4s" begin={begin} repeatCount="indefinite" /> : null;
 
   return (
-    <svg key={motion ? "moving" : "still"} width={size} height={size} viewBox="0 0 100 100" overflow="visible" role="img" aria-label="MisterMime">
+    <svg key={motion ? "moving" : "still"} width={size} height={size} viewBox="0 0 100 100" overflow="visible" aria-hidden="true">
       <defs>
         <radialGradient id={id("core")} cx="0.34" cy="0.28" r="0.85">
           <stop offset="0" stopColor="#E6E9FF" />

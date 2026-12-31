@@ -38,7 +38,7 @@ export const bus = {
   connections: (page: Page) => page.evaluate(() => window.mimeDev.connections()),
 };
 
-// An agent in a list. Its label is "<name>, <role>, <status>, <unread>", as far as each applies.
+// An agent in a list. Its label is "<name>, <status>, <new messages>, worker", as far as each applies.
 export const agentLink = (page: Page, name: string) => page.getByRole("main").getByRole("link", { name: new RegExp(`^${name}, `) });
 
 // The sidebar, which is a menu on a phone.

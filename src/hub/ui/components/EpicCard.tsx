@@ -1,6 +1,7 @@
 import { ago, busiestFirst, stateCounts, waitingText, type Epic } from "../epics";
 import { STATUS_COLOR, pluralize, robotStatus, statusText } from "../model";
 import { epicHref } from "../route";
+import { plainText } from "./Markdown";
 import { Robot } from "./Robot";
 
 const FACES = 6;
@@ -61,7 +62,7 @@ export function EpicCard({ epic, motion, now }: { epic: Epic; motion: boolean; n
             <span className="epic-latest-head">
               {latest.kind === "result" ? "Latest result" : "Latest update"} · {ago(latest.message.ts, now)}
             </span>
-            <p>{latest.message.body}</p>
+            <p>{plainText(latest.message.body)}</p>
           </>
         ) : (
           <p className="quiet">No results yet</p>

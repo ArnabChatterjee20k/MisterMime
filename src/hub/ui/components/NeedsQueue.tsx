@@ -3,12 +3,13 @@ import type { Envelope } from "../../../lib/envelope";
 import type { AgentStatus, SendInput } from "../../../lib/hub-client";
 import { useAnswer } from "../answers";
 import { ago } from "../epics";
+import { useTitleAfter } from "../focus";
 import { INTENT_STYLE, isOld, pluralize, robotStatus, type Need, type SortedNeeds } from "../model";
 import { agentHref, epicHref } from "../route";
 import { AnswerControls } from "./AnswerControls";
 import { NoMessages } from "./ConnectionStatus";
 import { CheckIcon } from "./Icons";
-import { Markdown } from "./Markdown";
+import { Markdown, plainText } from "./Markdown";
 import { Robot } from "./Robot";
 
 type Shared = {
@@ -73,18 +74,7 @@ export function NeedsQueue({ needs, epic, ...shared }: Props) {
   }, [needs]);
 
   // An epic's page drops the whole queue after its last answer. The page's title is what is left.
-  useLayoutEffect(() => {
-    const element = section.current;
-    return () => {
-      if (!element?.contains(document.activeElement)) return;
-      queueMicrotask(() => {
-        const title = document.querySelector<HTMLElement>("main h1");
-        if (!title || document.activeElement !== document.body) return;
-        title.tabIndex = -1;
-        title.focus({ preventScroll: true });
-      });
-    };
-  }, []);
+  useTitleAfter(section);
 
   const place = (id: string, index: number) => ({
     tabIndex: -1,
@@ -109,7 +99,7 @@ export function NeedsQueue({ needs, epic, ...shared }: Props) {
           <li key={id} className="need" {...place(id, index)}>
             {undoable.includes(need) ? (
               <Undo onUndo={() => change(id, () => onUndo([need]))} onOver={onUndoOver}>
-                Dismissed “{body}” from {agent}
+                Dismissed “{plainText(body)}” from {agent}
               </Undo>
             ) : (
               <Item need={need} {...shared} onDismiss={() => change(id, () => onDismiss([need]))} />
@@ -184,7 +174,7 @@ function Item({ need, waiting, agents, epicOf, now, motion, send, onDismiss }: I
           <span className="need-kind" style={{ background: bg, color: fg }}>
             {label}
           </span>
-          <a className="need-from" href={agentHref(from)}>
+          <a id={`from-${id}`} className="need-from" href={agentHref(from)}>
             {from}
           </a>
           {epic && (
@@ -192,7 +182,7 @@ function Item({ need, waiting, agents, epicOf, now, motion, send, onDismiss }: I
               in <a href={epicHref(epic)}>{epic}</a>
             </span>
           )}
-          {thread !== "direct" && <span className="need-thread">on {thread}</span>}
+          {thread !== "direct" && <span className="need-thread">Topic: {thread}</span>}
           <time dateTime={ts}>{ago(ts, now)}</time>
         </p>
         <Body text={body} from={from} />
@@ -203,6 +193,7 @@ function Item({ need, waiting, agents, epicOf, now, motion, send, onDismiss }: I
         type="button"
         className="need-dismiss"
         aria-disabled={sending}
+        aria-describedby={`from-${id}`}
         title="Clear it from this browser without answering"
         onClick={(event) => !sending && event.detail < 2 && onDismiss()}
       >

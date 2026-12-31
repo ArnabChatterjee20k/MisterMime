@@ -9,6 +9,7 @@ import { ConnectCard, type SetupCommand } from "./ConnectCard";
 import { Waiting } from "./ConnectionStatus";
 import { EpicCard } from "./EpicCard";
 import { HubMark } from "./HubMark";
+import { plainText } from "./Markdown";
 
 type Props = {
   status: HubStatus;
@@ -29,7 +30,7 @@ function activity(messages: Envelope[], presence: PresenceEvent[]): ActivityItem
   const fromMessages = messages.slice(-8).map((m) => ({
     id: m.id,
     who: m.from,
-    text: `to ${m.to === EVERYONE ? "everyone" : m.to}: ${m.body}`,
+    text: `to ${m.to === EVERYONE ? "everyone" : m.to}: ${plainText(m.body)}`,
     ts: m.ts,
   }));
   const fromPresence = presence.map((p) => ({ id: p.id, who: p.who, text: p.online ? "came online" : "went offline", ts: p.ts }));
@@ -52,8 +53,7 @@ export function Overview({ status, team, agents, messages, presence, queue, unre
           <HubMark size={120} motion={motion} />
           <h1 className="title">No agents yet</h1>
           <p>
-            Register MisterMime once with <code className="mono">bun run mime install</code>. After that every session you start
-            appears here by itself, named after its folder and branch.
+            Every session you start on a connected machine appears here by itself, named after its folder and branch.
           </p>
           <ConnectCard setupCommand={setupCommand} />
         </div>

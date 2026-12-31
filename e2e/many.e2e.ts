@@ -7,7 +7,7 @@ test("finds an agent listed past the first 100 by search", async ({ page }) => {
 
   await page.getByRole("searchbox", { name: "Find an epic or agent" }).fill("lantern-printer");
   const result = page.getByRole("region", { name: "Search results" }).getByRole("link");
-  await expect(result).toHaveAccessibleName(/^lantern-printer, worker, /);
+  await expect(result).toHaveAccessibleName(/^lantern-printer, .*, worker$/);
   await result.click();
   await expect(page.getByRole("heading", { name: "lantern-printer" })).toBeVisible();
 });
