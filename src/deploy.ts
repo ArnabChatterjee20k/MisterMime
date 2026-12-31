@@ -14,7 +14,6 @@ import { ensureEveryoneTopic, ensurePushProvider } from "./lib/provision";
 const FUNCTION_ID = "mistermime-hub";
 const ROOT = resolve(import.meta.dir, "..");
 const BUILD = join(ROOT, "build");
-const BUNDLE = join(BUILD, "function");
 export const EDGE = join(ROOT, "src/mcp/edge.ts");
 
 // What the hub's per-execution key may do: manage agent users and their sessions, send and list
@@ -57,23 +56,24 @@ async function checkPushBroker(server: AppwriteServer, env: DeployEnv) {
 }
 
 // The function bundle: the hub as one Node module, plus the built dashboard next to it.
-async function build() {
-  rmSync(BUILD, { recursive: true, force: true });
+export async function build(out = BUILD) {
+  const bundle = join(out, "function");
+  rmSync(out, { recursive: true, force: true });
   const hub = await Bun.build({
     entrypoints: [join(ROOT, "src/hub/function.ts")],
-    outdir: BUNDLE,
+    outdir: bundle,
     naming: "main.js",
     target: "node",
     format: "esm",
     minify: true,
   });
-  const ui = await Bun.build({ entrypoints: [join(ROOT, "src/hub/ui/index.html")], outdir: join(BUNDLE, "ui"), minify: true });
+  const ui = await Bun.build({ entrypoints: [join(ROOT, "src/hub/ui/index.html")], outdir: join(bundle, "ui"), minify: true });
   for (const result of [hub, ui]) {
     if (!result.success) throw new AggregateError(result.logs, "Build failed");
   }
-  writeFileSync(join(BUNDLE, "package.json"), JSON.stringify({ type: "module", main: "main.js" }));
-  const archive = join(BUILD, "function.tar.gz");
-  const tar = spawnSync("tar", ["-czf", archive, "-C", BUNDLE, "."], { encoding: "utf8" });
+  writeFileSync(join(bundle, "package.json"), JSON.stringify({ type: "module", main: "main.js" }));
+  const archive = join(out, "function.tar.gz");
+  const tar = spawnSync("tar", ["-czf", archive, "-C", bundle, "."], { encoding: "utf8" });
   if (tar.status !== 0) throw new Error(`tar failed: ${tar.stderr}`);
   return archive;
 }
