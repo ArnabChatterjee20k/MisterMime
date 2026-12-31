@@ -37,7 +37,7 @@
   /* The text and the answer use the full width, under the robot. */
   .need { position: relative; }
   .need > svg { position: absolute; top: 14px; left: 0; }
-  .need > .need-dismiss { position: absolute; top: 9px; right: 0; margin: 0; padding: 10px 0 10px 10px; }
+  .need > .need-dismiss { position: absolute; top: 4px; right: 0; margin: 0; padding: 10px 0 10px 10px; }
   .need-undo .need-dismiss { margin: -10px 0; padding: 10px 0 10px 10px; }
   .need-meta { min-height: 36px; padding: 0 64px 0 48px; margin-bottom: 8px; }
   .need-more { padding: 10px 0; }
