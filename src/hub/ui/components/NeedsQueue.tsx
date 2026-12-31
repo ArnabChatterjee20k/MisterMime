@@ -1,13 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Envelope } from "../../../lib/envelope";
 import type { AgentStatus, SendInput } from "../../../lib/hub-client";
-import { answerFor, useAnswer } from "../answers";
+import { useAnswer } from "../answers";
 import { ago } from "../epics";
-import { isOld, pluralize, robotStatus, type Need, type SortedNeeds } from "../model";
+import { INTENT_STYLE, isOld, pluralize, robotStatus, type Need, type SortedNeeds } from "../model";
 import { agentHref, epicHref } from "../route";
 import { AnswerControls } from "./AnswerControls";
 import { NoMessages } from "./ConnectionStatus";
 import { CheckIcon } from "./Icons";
+import { Markdown } from "./Markdown";
 import { Robot } from "./Robot";
 
 type Shared = {
@@ -35,7 +36,6 @@ const UNDO_TIME = 10_000;
 // The "Dismiss all" line's place among the items.
 const ALL = "all";
 
-const kindOf = ({ message, kind }: Need) => (message.intent === "blocked" ? "Blocked" : kind === "decision" ? "Decision" : "Question");
 const newestFirst = (needs: Need[]) => [...needs].sort((a, b) => Date.parse(b.message.ts) - Date.parse(a.message.ts));
 
 // Everything that waits for the human, answered in place on the thread it was asked on.
@@ -55,23 +55,21 @@ export function NeedsQueue({ needs, epic, ...shared }: Props) {
   const olderRows = allDismissed ? older : newestFirst([...older, ...undoableOld]);
   const rows = olderOpen ? [...currentRows, ...olderRows] : currentRows;
 
-  // To the next request that isn't answered yet, else the one before it, else the heading. The item gets the
+  // To the next request, else the one before it, else the heading. The item gets the
   // focus and not its Approve button, so pressing Enter twice can't approve the next one too.
-  const focusFrom = (index: number, options?: FocusOptions) => {
-    const next = [...rows.slice(index), ...rows.slice(0, index).reverse()].find(
-      (need) => !undoable.includes(need) && answerFor(need.message.id).state !== "sent",
-    );
+  const focusFrom = (index: number) => {
+    const next = [...rows.slice(index), ...rows.slice(0, index).reverse()].find((need) => !undoable.includes(need));
     const target = next ? items.current.get(next.message.id) : section.current?.querySelector("h2");
-    target?.focus(options);
+    target?.focus({ preventScroll: true });
   };
 
-  // An item can leave while it has the focus: its answer came back first, or was given elsewhere, or the time
-  // to undo passed. You may be reading further down by then, so the page doesn't scroll.
+  // An item can leave while it has the focus: it was answered, here or elsewhere, or the time to undo passed.
+  // You may be reading further down by then, so the page doesn't scroll.
   useLayoutEffect(() => {
     if (!last.current || items.current.has(last.current.id)) return;
     const { index } = last.current;
     last.current = null;
-    if (document.activeElement === document.body) focusFrom(index, { preventScroll: true });
+    if (document.activeElement === document.body) focusFrom(index);
   }, [needs]);
 
   // An epic's page drops the whole queue after its last answer. The page's title is what is left.
@@ -103,7 +101,7 @@ export function NeedsQueue({ needs, epic, ...shared }: Props) {
   };
 
   const list = (part: Need[], from: number) => (
-    <ul>
+    <ul className="need-list">
       {part.map((need, position) => {
         const { id, body, from: agent } = need.message;
         const index = from + position;
@@ -114,7 +112,7 @@ export function NeedsQueue({ needs, epic, ...shared }: Props) {
                 Dismissed “{body}” from {agent}
               </Undo>
             ) : (
-              <Item need={need} {...shared} onDismiss={() => change(id, () => onDismiss([need]))} onSent={() => focusFrom(index + 1)} />
+              <Item need={need} {...shared} onDismiss={() => change(id, () => onDismiss([need]))} />
             )}
           </li>
         );
@@ -170,20 +168,22 @@ export function NeedsQueue({ needs, epic, ...shared }: Props) {
   );
 }
 
-type ItemProps = Omit<Shared, "onDismiss" | "onUndo" | "onUndoOver"> & { need: Need; onDismiss: () => void; onSent: () => void };
+type ItemProps = Omit<Shared, "onDismiss" | "onUndo" | "onUndoOver"> & { need: Need; onDismiss: () => void };
 
-function Item({ need, waiting, agents, epicOf, now, motion, send, onDismiss, onSent }: ItemProps) {
-  const { id, from, body, ts, thread } = need.message;
+function Item({ need, waiting, agents, epicOf, now, motion, send, onDismiss }: ItemProps) {
+  const { id, from, body, ts, thread, intent } = need.message;
+  const { label, bg, fg } = INTENT_STYLE[intent];
   const epic = epicOf(from);
   // Dismissed while sending, a failure would go unseen.
-  const { state } = useAnswer(id);
-  const sending = state === "sending";
+  const { sending } = useAnswer(id);
   return (
     <>
       <Robot seed={from} size={36} status={robotStatus(agents.find((agent) => agent.name === from))} motion={motion} />
       <div className="need-text">
         <p className="need-meta">
-          <span className={`need-kind kind-${kindOf(need).toLowerCase()}`}>{kindOf(need)}</span>
+          <span className="need-kind" style={{ background: bg, color: fg }}>
+            {label}
+          </span>
           <a className="need-from" href={agentHref(from)}>
             {from}
           </a>
@@ -196,20 +196,18 @@ function Item({ need, waiting, agents, epicOf, now, motion, send, onDismiss, onS
           <time dateTime={ts}>{ago(ts, now)}</time>
         </p>
         <Body text={body} from={from} />
-        <AnswerControls message={need.message} needs={waiting} send={send} onSent={onSent} />
+        <AnswerControls message={need.message} needs={waiting} send={send} />
       </div>
       {/* The second click of a double click would land on what took this button's place. */}
-      {state !== "sent" && (
-        <button
-          type="button"
-          className="need-dismiss"
-          aria-disabled={sending}
-          title="Clear it from this browser without answering"
-          onClick={(event) => !sending && event.detail < 2 && onDismiss()}
-        >
-          Dismiss
-        </button>
-      )}
+      <button
+        type="button"
+        className="need-dismiss"
+        aria-disabled={sending}
+        title="Clear it from this browser without answering"
+        onClick={(event) => !sending && event.detail < 2 && onDismiss()}
+      >
+        Dismiss
+      </button>
     </>
   );
 }
@@ -258,17 +256,24 @@ function Body({ text, from }: { text: string; from: string }) {
     return () => observer.disconnect();
   }, [open]);
 
+  const toggle = () => {
+    if (open) box.current!.scrollTop = 0;
+    setOpen(!open);
+  };
+
   return (
     <>
       <div
         ref={box}
         className={open ? "need-body is-open" : "need-body"}
+        // Closed, only the focus or a search in the page scrolls it, to something further down in the text.
+        onScroll={(event) => !open && event.currentTarget.scrollTop > 0 && setOpen(true)}
         {...(open && { tabIndex: 0, role: "group", "aria-label": `Full text from ${from}` })}
       >
-        {text}
+        <Markdown text={text} />
       </div>
       {(long || open) && (
-        <button type="button" className="need-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button type="button" className="need-more" aria-expanded={open} onClick={toggle}>
           {open ? "Show less" : "Show full text"}
         </button>
       )}

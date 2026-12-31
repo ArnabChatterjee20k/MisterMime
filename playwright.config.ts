@@ -3,9 +3,10 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   testDir: "e2e",
   // Not *.test.ts or *.spec.ts: `bun test` would run those too.
+  // Each has its own output folder: a run clears its folder first, also under another run.
   projects: [
-    { name: "tests", testMatch: "*.e2e.ts" },
-    { name: "screenshots", testMatch: "screenshots.ts" },
+    { name: "tests", testMatch: "*.e2e.ts", outputDir: "test-results/tests" },
+    { name: "screenshots", testMatch: "screenshots.ts", outputDir: "test-results/screenshots" },
   ],
   fullyParallel: true,
   // Other sessions share this machine.

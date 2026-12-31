@@ -52,13 +52,13 @@ export const INTENT_STYLE: Record<Intent, { label: string; bg: string; fg: strin
   blocked: { label: "Blocked", bg: "#331414", fg: "#f98b8b" },
 };
 
-export type Need = { message: Envelope; kind: "decision" | "question" };
+export type Need = { message: Envelope };
 
 // Every request without an answer, newest first. lib/needs.ts says what counts as an answer. What the page
 // lists and counts is decided by sortNeeds.
 export const pendingNeeds = (messages: Envelope[]): Need[] =>
   waiting(messages)
-    .map((message): Need => ({ message, kind: message.intent === "ask" ? "question" : "decision" }))
+    .map((message) => ({ message }))
     .reverse();
 
 // Requests you dismissed in this browser: message id to the message's time.
@@ -71,6 +71,14 @@ export type SortedNeeds = {
   older: Need[];
   // Dismissed a moment ago, so it can still be undone. Never counted.
   undoable: Need[];
+};
+
+// What a list of messages has to know about the requests in it.
+export type Requests = {
+  // Every request without an answer, the dismissed ones too.
+  unanswered: Need[];
+  // The ids of those that "Needs you" lists, current or older.
+  listed: ReadonlySet<string>;
 };
 
 const OLD_AFTER = 24 * 60 * 60 * 1000;

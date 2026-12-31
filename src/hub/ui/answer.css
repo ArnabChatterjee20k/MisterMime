@@ -8,8 +8,6 @@
 .answer .answer-wait { color: var(--dim); }
 .answer .answer-error { margin-top: 6px; color: #f98b8b; }
 .answer-form + .answer-wait { margin-top: 6px; }
-.answer-sent { display: flex; align-items: flex-start; gap: 8px; color: var(--text2); overflow-wrap: anywhere; }
-.answer-sent > svg { flex-shrink: 0; margin-top: 1px; }
 
 @media (max-width: 760px) {
   /* 16px, or iOS zooms in on focus. */

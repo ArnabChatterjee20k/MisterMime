@@ -2,14 +2,11 @@ import { useSyncExternalStore } from "react";
 
 export type Answer = {
   draft: string;
-  // "sent" lasts until the message comes back on the live connection and answers the request.
-  state: "open" | "sending" | "sent";
-  // What was sent last, without the quote.
-  text: string;
+  sending: boolean;
   error: string | null;
 };
 
-const EMPTY: Answer = { draft: "", state: "open", text: "", error: null };
+const EMPTY: Answer = { draft: "", sending: false, error: null };
 
 // Answers being written or sent, by the id of the message they answer. They live outside the components,
 // so a draft survives changing the view, and an answer sent in one place can't be sent again in another.

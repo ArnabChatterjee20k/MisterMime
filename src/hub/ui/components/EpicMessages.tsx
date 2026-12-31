@@ -1,14 +1,14 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { Envelope } from "../../../lib/messages";
-import { dayOf, pendingNeeds, pluralize } from "../model";
+import { dayOf, pluralize, type Requests } from "../model";
 import { NoMessages } from "./ConnectionStatus";
 import { MessageRows, useRows } from "./Message";
 
 const PAGE = 20;
 
-// What an epic's agents said to each other and to you, newest first. Read-only: answers go in an
-// agent's own conversation, one click away on its name.
-export function EpicMessages({ messages, now }: { messages: Envelope[]; now: number }) {
+// What an epic's agents said to each other and to you, newest first. Read-only: "Needs you", above it on the
+// page, has the answers.
+export function EpicMessages({ messages, requests, now }: { messages: Envelope[]; requests: Requests; now: number }) {
   const [pages, setPages] = useState(1);
   const list = useRef<HTMLOListElement>(null);
   const newest = messages.at(-1)?.id;
@@ -21,8 +21,7 @@ export function EpicMessages({ messages, now }: { messages: Envelope[]; now: num
   const end = messages.findIndex((message) => message.id === top) + 1 || messages.length;
   const held = messages.length - end;
 
-  const waiting = useMemo(() => new Set(pendingNeeds(messages).map((need) => need.message.id)), [messages]);
-  const rows = useRows(messages.slice(0, end), waiting);
+  const rows = useRows(messages.slice(0, end), requests.listed);
   const shown = pages * PAGE;
   return (
     <section className="epic-messages" aria-labelledby="epic-messages-title">
@@ -50,7 +49,7 @@ export function EpicMessages({ messages, now }: { messages: Envelope[]; now: num
         </div>
       )}
       <ol ref={list} className="message-list">
-        <MessageRows rows={rows.slice(-shown)} waiting={waiting} today={dayOf(now)} newestFirst />
+        <MessageRows rows={rows.slice(-shown)} requests={requests} today={dayOf(now)} newestFirst />
       </ol>
       {rows.length > shown && (
         <button type="button" className="btn-ghost" onClick={() => setPages(pages + 1)}>

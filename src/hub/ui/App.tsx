@@ -11,7 +11,7 @@ import { SignIn } from "./components/SignIn";
 import { TopBar } from "./components/TopBar";
 import { teamOf } from "./epics";
 import { useHub, useStored } from "./hub";
-import { addDismissed, pendingNeeds, removeDismissed, sortNeeds, unreadFrom, type Dismissed, type Need, type SortedNeeds } from "./model";
+import { addDismissed, pendingNeeds, removeDismissed, sortNeeds, unreadFrom, type Dismissed, type Need, type Requests, type SortedNeeds } from "./model";
 import { openView, useView } from "./route";
 
 const prefersStill = () => {
@@ -59,6 +59,10 @@ function Dashboard({ email, hub, onSignOut, motion, onMotion }: DashboardProps) 
   const waiting = useMemo(() => pendingNeeds(messages), [messages]);
   const known = status.agents === "ready" ? agents : undefined;
   const needs = useMemo(() => sortNeeds(waiting, { agents: known, dismissed, undoable, now }), [waiting, known, dismissed, undoable, now]);
+  const requests = useMemo<Requests>(
+    () => ({ unanswered: waiting, listed: new Set([...needs.current, ...needs.older].map(({ message }) => message.id)) }),
+    [waiting, needs],
+  );
   const team = useMemo(() => teamOf(agents, messages, needs), [agents, messages, needs]);
   const unread = (name: string) => (openAgent === name ? 0 : unreadFrom(messages, name, readAt[name] ?? 0));
 
@@ -122,6 +126,7 @@ function Dashboard({ email, hub, onSignOut, motion, onMotion }: DashboardProps) 
               status={status.agents}
               epic={team.epics.find((epic) => epic.name === view.name)}
               queue={queue}
+              requests={requests}
               unread={unread}
               motion={motion}
               now={now}
@@ -133,6 +138,7 @@ function Dashboard({ email, hub, onSignOut, motion, onMotion }: DashboardProps) 
               agents={agents}
               epic={view.kind === "agent" ? team.epicOf(view.name) : undefined}
               messages={messages}
+              requests={requests}
               motion={motion}
               send={send}
               onRemove={async (name) => {

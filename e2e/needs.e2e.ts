@@ -60,19 +60,55 @@ test("a failed send keeps the item and the draft, and says why", async ({ page }
   await expect(queue(page)).toContainText("All clear");
 });
 
-test("an answer that hasn't come back yet shows as sent and can't be sent twice", async ({ page }) => {
+test("a double click answers once, also without the live connection", async ({ page }) => {
   await open(page, "epic");
   await ask(page, "May I use red?", { intent: "needs_decision" });
   await bus.connected(page, false);
   await button(page, "May I use red?", "Approve").dblclick();
-  await expect(item(page, "May I use red?").getByRole("status")).toHaveText("Sent: “Approved.” Waiting for the hub to confirm.");
-  await expect(item(page, "May I use red?").getByRole("button")).toHaveCount(0);
+  await expect(item(page, "May I use red?")).toHaveCount(0);
+  await page.evaluate(() => (location.hash = "#/agent/atlas-tiles"));
+  await expect(page.getByRole("main").getByText("Approved.")).toHaveCount(1);
+});
 
-  // Still so after looking elsewhere.
-  await page.evaluate(() => (location.hash = "#/everyone"));
-  await expect(queue(page)).toHaveCount(0);
-  await page.evaluate(() => (location.hash = "#/"));
-  await expect(item(page, "May I use red?").getByRole("status")).toContainText("Sent");
+test("a request can be answered in the conversation, whatever its kind", async ({ page }) => {
+  await open(page, "epic", "agent/atlas-tiles");
+  const thread = page.getByRole("region", { name: "Messages" });
+  const message = (text: string) => thread.getByRole("article").filter({ hasText: text }).first();
+  await ask(page, "Which color?");
+  await ask(page, "I can't read the palette.", { intent: "blocked" });
+  await expect(message("Which color?").getByRole("button", { name: "Approve" })).toHaveCount(0);
+
+  await message("Which color?").getByRole("textbox").fill("Blue");
+  await page.keyboard.press("Enter");
+  await expect(message("Which color?")).toContainText("Answered");
+  await expect(message("Which color?")).toBeFocused();
+  await expect(thread.getByRole("article").last()).toContainText("Blue");
+  await expect(message("I can't read the palette.").getByRole("textbox")).toBeVisible();
+});
+
+test("a dismissed request isn't called answered in the conversation", async ({ page }) => {
+  await open(page, "epic");
+  await ask(page, "Which color?");
+  await button(page, "Which color?", "Dismiss").click();
+  await page.evaluate(() => (location.hash = "#/agent/atlas-tiles"));
+  const message = page.getByRole("article").filter({ hasText: "Which color?" });
+  await expect(message).toBeVisible();
+  await expect(message.getByRole("textbox")).toHaveCount(0);
+  await expect(message).not.toContainText("Answered");
+});
+
+test("shows a request's Markdown, and opens it when the focus moves past its first lines", async ({ page }) => {
+  await open(page, "epic");
+  const steps = Array.from({ length: 12 }, (_, step) => `- step ${step + 1}`).join("\n");
+  await ask(page, `May I run **both** steps?\n\n${steps}\n\n\`\`\`sh\nmake tiles\n\`\`\``, { intent: "needs_decision" });
+  const request = queue(page).locator(".need");
+  await expect(request.locator("strong")).toHaveText("both");
+  await expect(request.getByRole("button", { name: "Show full text" })).toBeVisible();
+  await request.locator("pre").focus();
+  await expect(request.getByRole("button", { name: "Show less" })).toBeVisible();
+  await request.getByRole("button", { name: "Show less" }).click();
+  await expect(request.getByRole("button", { name: "Show full text" })).toBeVisible();
+  await expect(request.getByText("both")).toBeInViewport();
 });
 
 test("a draft survives changing the view", async ({ page }) => {

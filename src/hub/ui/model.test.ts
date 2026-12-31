@@ -94,7 +94,6 @@ test("going offline keeps the epic; coming back takes the one the agent now publ
 const NOW = Date.parse("2030-01-15T12:00:00Z");
 const HOUR = 60 * 60 * 1000;
 const need = (id: string, hoursAgo: number, from = "atlas-tiles"): Need => ({
-  kind: "question",
   message: { id, from, to: "you", thread: "direct", intent: "ask", body: id, ts: new Date(NOW - hoursAgo * HOUR).toISOString() },
 });
 const AGENTS = [agent("atlas-tiles")];

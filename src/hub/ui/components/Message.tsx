@@ -1,14 +1,14 @@
-import { memo, useEffect, useRef, useState, type CSSProperties } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import type { Envelope } from "../../../lib/envelope";
-import { EVERYONE, INTENT_STYLE, pluralize, when, YOU } from "../model";
+import type { SendInput } from "../../../lib/hub-client";
+import { EVERYONE, INTENT_STYLE, pluralize, when, YOU, type Need, type Requests } from "../model";
 import { agentHref } from "../route";
 import { rowKey, rowsOf, shortened, type Row } from "../rows";
+import { AnswerControls } from "./AnswerControls";
 import { Markdown } from "./Markdown";
 import { Robot, type RobotStatus } from "./Robot";
 
 // How messages look, in a conversation and in an epic.
-
-export type Reply = (message: Envelope, body: string) => Promise<void>;
 
 type Shared = {
   // The day it is, so messages from other days show their date.
@@ -17,17 +17,25 @@ type Shared = {
   here?: string;
   // Draws the sender's robot, where there is room for it.
   robotOf?: (name: string) => RobotStatus;
-  onReply?: Reply;
+  // Leave out where requests are answered elsewhere on the page.
+  send?: (input: SendInput) => Promise<Envelope>;
 };
 
-type RowsProps = Shared & { rows: Row[]; waiting: ReadonlySet<string>; newestFirst?: boolean };
+type RowsProps = Shared & { rows: Row[]; requests: Requests; newestFirst?: boolean };
 
-export function MessageRows({ rows, waiting, newestFirst = false, ...shared }: RowsProps) {
+export function MessageRows({ rows, requests, newestFirst = false, ...shared }: RowsProps) {
+  const answered = ({ id, to, intent }: Envelope) =>
+    to === YOU && ASKS.has(intent) && !requests.unanswered.some(({ message }) => message.id === id);
   const ordered = newestFirst ? rows.toReversed() : rows;
   return ordered.map((row) => (
     <li key={rowKey(row)} data-mine={(row.kind === "message" && row.message.from === YOU) || undefined}>
       {row.kind === "message" ? (
-        <Message message={row.message} waiting={waiting.has(row.message.id)} {...shared} />
+        <Message
+          message={row.message}
+          open={requests.listed.has(row.message.id) ? requests.unanswered : undefined}
+          answered={answered(row.message)}
+          {...shared}
+        />
       ) : (
         <Updates messages={row.messages} newestFirst={newestFirst} {...shared} />
       )}
@@ -37,14 +45,27 @@ export function MessageRows({ rows, waiting, newestFirst = false, ...shared }: R
 
 const ASKS = new Set(["ask", "needs_decision", "blocked"]);
 
-type MessageProps = Shared & { message: Envelope; waiting: boolean };
+type MessageProps = Shared & {
+  message: Envelope;
+  // Every request without an answer, when this is one that waits for you. Only then, or each new message
+  // would draw all of them again.
+  open?: Need[];
+  answered?: boolean;
+};
 
-const Message = memo(function Message({ message, waiting, today, here, robotOf, onReply }: MessageProps) {
+const Message = memo(function Message({ message, open, answered = false, today, here, robotOf, send }: MessageProps) {
   const { label, bg, fg } = INTENT_STYLE[message.intent] ?? INTENT_STYLE.report;
   const mine = message.from === YOU;
-  const asksYou = message.to === YOU && ASKS.has(message.intent);
+  const waiting = open !== undefined;
+  const article = useRef<HTMLElement>(null);
+  const focused = useRef(false);
+  // The controls go away with the answer. If they had the focus, it stays on the message.
+  useLayoutEffect(() => {
+    if (!waiting && focused.current && document.activeElement === document.body) article.current?.focus({ preventScroll: true });
+    focused.current = false;
+  }, [waiting]);
   return (
-    <article className="message" data-kind={mine ? "mine" : message.intent} data-waiting={waiting || undefined} style={{ "--kind": fg, "--kind-bg": bg } as CSSProperties}>
+    <article ref={article} tabIndex={-1} className="message" data-kind={mine ? "mine" : message.intent} data-waiting={waiting || undefined} style={{ "--kind": fg, "--kind-bg": bg } as CSSProperties}>
       {robotOf && !mine && <Robot seed={message.from} size={32} status={robotOf(message.from)} motion={false} />}
       <div className="message-main">
         <p className="message-meta">
@@ -67,17 +88,12 @@ const Message = memo(function Message({ message, waiting, today, here, robotOf, 
           )}
         </p>
         <Body text={message.body} whole={waiting} />
-        {waiting && message.intent === "needs_decision" && onReply && (
-          <div className="message-actions">
-            <button type="button" className="btn-light" onClick={() => void onReply(message, "Approved.")}>
-              Approve
-            </button>
-            <button type="button" className="btn-ghost" onClick={() => void onReply(message, "Denied.")}>
-              Deny
-            </button>
+        {open && send && (
+          <div className="message-answer" onFocus={() => void (focused.current = true)} onBlur={(event) => void (focused.current = event.relatedTarget === null)}>
+            <AnswerControls message={message} needs={open} send={send} />
           </div>
         )}
-        {asksYou && !waiting && <span className="resolved">Answered</span>}
+        {answered && <span className="resolved">Answered</span>}
       </div>
     </article>
   );
@@ -137,7 +153,7 @@ function Updates({ messages, newestFirst, ...shared }: Shared & { messages: Enve
         <ol>
           {(newestFirst ? messages.toReversed() : messages).map((message) => (
             <li key={message.id}>
-              <Message message={message} waiting={false} {...shared} />
+              <Message message={message} {...shared} />
             </li>
           ))}
         </ol>

@@ -5,7 +5,7 @@
 .needs h2:focus { outline: 0; }
 .needs:not(.has-needs) h2 { margin-bottom: 4px; }
 .needs-clear { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; color: var(--muted); }
-.needs ul { list-style: none; margin: 0; padding: 0; }
+.need-list { list-style: none; margin: 0; padding: 0; }
 .need { display: flex; align-items: flex-start; gap: 14px; padding: 14px 0; border-top: 1px solid #33201e; }
 .need:last-child { padding-bottom: 2px; }
 .needs:not(.has-needs) .need { border-color: var(--line2); }
@@ -27,10 +27,7 @@
 .need-meta .need-from:hover { text-decoration: underline; }
 .need-thread { overflow-wrap: anywhere; }
 .need-kind { padding: 1px 8px; border-radius: 6px; font-size: 12px; font-weight: 500; }
-.kind-decision { background: #2a1e0b; color: var(--amber); }
-.kind-blocked { background: #331414; color: #f98b8b; }
-.kind-question { background: #1b2040; color: #a9b4ff; }
-.need-body { max-width: 72ch; max-height: 6em; overflow: hidden; font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.need-body { max-width: 72ch; max-height: 6em; overflow: hidden; font-size: 15px; line-height: 1.5; }
 .need-body.is-open { max-height: min(50vh, 420px); overflow-y: auto; }
 .need-more { margin: 4px 0 0; padding: 4px 0; border: 0; background: none; color: var(--text2); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 
