@@ -1,6 +1,6 @@
-import { Query } from "node-appwrite";
 import type { AppwriteServer, WebClient, WebSdk } from "./appwrite";
 import { nameFor, userIdFor } from "./agents";
+import { listAll } from "./pages";
 
 export type PresenceStatus = "online" | "idle" | "working";
 
@@ -38,7 +38,7 @@ export async function announce(sdk: WebSdk, client: WebClient, name: string, sta
 // to the Realtime `presences` channel themselves.
 export async function listPresence(server: AppwriteServer) {
   const entries = new Map<string, PresenceEntry>();
-  const { presences } = await server.presences.list({ queries: [Query.limit(100)] });
+  const presences = await listAll(async (queries) => (await server.presences.list({ queries })).presences);
   for (const raw of presences as unknown as RawPresence[]) {
     const entry = toEntry(raw);
     if (entry) entries.set(entry.name, entry);
