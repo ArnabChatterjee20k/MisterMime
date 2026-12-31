@@ -1,6 +1,7 @@
 import { AppwriteException, ID, MessagingProviderType, Query } from "node-appwrite";
 import type { AppwriteServer } from "./appwrite";
 import { toMembership, type Membership } from "./membership";
+import { listAll } from "./pages";
 import { EVERYONE_TOPIC } from "./provision";
 
 // Agents are Appwrite users in the user's own project. The prefix and label keep them apart from
@@ -135,9 +136,10 @@ export async function saveMembership(server: AppwriteServer, name: string, membe
 export type AgentRecord = { name: string; createdAt: string; membership: Membership };
 
 export async function listAgents(server: AppwriteServer): Promise<AgentRecord[]> {
-  const { users } = await server.users.list({
-    queries: [Query.startsWith("$id", ID_PREFIX), Query.limit(100)],
-  });
+  const users = await listAll(
+    async (queries) => (await server.users.list({ queries })).users,
+    [Query.startsWith("$id", ID_PREFIX)],
+  );
   return users
     .filter((user) => user.labels.includes(LABEL) && user.labels.includes("agent"))
     .map((user) => ({ name: nameFor(user.$id)!, createdAt: user.$createdAt, membership: storedMembership(user.prefs) }));

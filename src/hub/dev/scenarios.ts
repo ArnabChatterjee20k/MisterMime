@@ -176,6 +176,24 @@ function longHistory(now: number): Bus {
   return { agents: epic(now, "atlas", ATLAS), messages: conversation(now, lines) };
 }
 
+// More agents than one page of Appwrite's lists holds: offline ones from finished epics first, then two
+// running epics and two agents outside them.
+function manyAgents(now: number): Bus {
+  const finished = ["meadow", "quartz", "willow", "ember"].flatMap((name) =>
+    epic(now, name, HARBOR).map((a): AgentStatus => ({ ...a, online: false, presence: null })),
+  );
+  return {
+    agents: [
+      ...finished,
+      ...epic(now, "atlas", ATLAS),
+      ...epic(now, "lantern", LANTERN),
+      agent(now, "notes-main", "idle"),
+      agent(now, "sandbox-main", "offline"),
+    ],
+    messages: oneEpic(now).messages,
+  };
+}
+
 const nothing = (): Bus => ({ agents: [], messages: [] });
 
 export const SCENARIOS: Record<string, Scenario> = {
@@ -183,6 +201,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   epic: { about: "one epic: a coordinator and three workers", bus: oneEpic },
   epics: { about: "three epics, one with 28 workers, and two agents outside them", bus: severalEpics },
   offline: { about: "one epic with two workers offline, one with nobody online, and two offline agents outside them", bus: someOffline },
+  many: { about: "over 100 agents: four finished epics, two running ones, and two agents outside them", bus: manyAgents },
   needs: { about: "a decision, a blocked worker and a question wait for you; one decision is answered", bus: needsYou },
   long: { about: "long messages, code, a long link and a long agent name", bus: longMessages },
   history: { about: "400 messages", bus: longHistory },
