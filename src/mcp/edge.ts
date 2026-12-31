@@ -495,11 +495,12 @@ mcp.setRequestHandler(CallToolRequestSchema, async (request) => {
         return reply(`Sent to ${sent.to === EVERYONE ? "everyone" : sent.to} on thread "${sent.thread}".`);
       }
       case "agents": {
-        const me = await ensureJoined().catch(() => null);
+        // Listing needs only the hub, so it doesn't wait for this session's own sign-in to finish.
+        ensureJoined().catch(() => {});
         const agents = await hub.agents();
         const lines = agents.map((agent) => {
           const state = agent.online ? agent.presence?.status ?? "online" : "offline";
-          return `${agent.name}${agent.name === me?.name ? " (you)" : ""}: ${state}`;
+          return `${agent.name}${agent.name === hub.agent ? " (you)" : ""}: ${state}`;
         });
         return reply(lines.join("\n") || "No agents yet.");
       }
