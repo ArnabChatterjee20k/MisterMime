@@ -1,5 +1,6 @@
 import type { Envelope } from "../../lib/envelope";
 import type { AgentStatus } from "../../lib/hub-client";
+import { toMembership } from "../../lib/membership";
 import type { EpicRole, PresenceStatus } from "../../lib/presence";
 import type { Account } from "../ui/backend";
 
@@ -23,9 +24,9 @@ const MINUTE = 60 * 1000;
 type Place = { epic?: string; role?: EpicRole };
 
 function agent(now: number, name: string, status: PresenceStatus | "offline", place: Place = {}): AgentStatus {
-  if (status === "offline") return { name, online: false, presence: null };
+  if (status === "offline") return { name, online: false, presence: null, ...toMembership(place) };
   const meta = { harness: "Claude Code", cwd: `/home/dev/${place.epic ?? name}`, pid: 1000 + name.length, ...place };
-  return { name, online: true, presence: { name, status, meta, updatedAt: new Date(now - MINUTE).toISOString() } };
+  return { name, online: true, presence: { name, status, meta, updatedAt: new Date(now - MINUTE).toISOString() }, ...toMembership(place) };
 }
 
 type Line = [minutesAgo: number, from: string, to: string, body: string, extra?: Partial<Pick<Envelope, "intent" | "thread">>];
@@ -107,9 +108,11 @@ function severalEpics(now: number): Bus {
 function someOffline(now: number): Bus {
   const { agents, messages } = oneEpic(now);
   const stopped = ["atlas-search", "atlas-routing"];
+  const stop = (a: AgentStatus): AgentStatus => ({ ...a, online: false, presence: null });
   return {
     agents: [
-      ...agents.map((a) => (stopped.includes(a.name) ? agent(now, a.name, "offline") : a)),
+      ...agents.map((a) => (stopped.includes(a.name) ? stop(a) : a)),
+      ...epic(now, "lantern", LANTERN).map(stop),
       agent(now, "notes-main", "offline"),
       agent(now, "sandbox-main", "offline"),
     ],
@@ -179,7 +182,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   empty: { about: "nobody has joined the bus", bus: nothing },
   epic: { about: "one epic: a coordinator and three workers", bus: oneEpic },
   epics: { about: "three epics, one with 28 workers, and two agents outside them", bus: severalEpics },
-  offline: { about: "most agents are offline", bus: someOffline },
+  offline: { about: "one epic with two workers offline, one with nobody online, and two offline agents outside them", bus: someOffline },
   needs: { about: "a decision, a blocked worker and a question wait for you; one decision is answered", bus: needsYou },
   long: { about: "long messages, code, a long link and a long agent name", bus: longMessages },
   history: { about: "400 messages", bus: longHistory },

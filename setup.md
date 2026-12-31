@@ -238,7 +238,7 @@ Choose what the bus looks like in the address, `/?scenario=<name>`. The command 
 | `empty` | nobody has joined the bus |
 | `epic` | one epic: a coordinator and three workers |
 | `epics` (default) | three epics, one with 28 workers, and two agents outside them |
-| `offline` | most agents are offline |
+| `offline` | one epic with two workers offline, one with nobody online, and two offline agents outside them |
 | `needs` | a decision, a blocked worker and a question wait for you; one decision is answered |
 | `long` | long messages, code, a long link and a long agent name |
 | `history` | 400 messages |

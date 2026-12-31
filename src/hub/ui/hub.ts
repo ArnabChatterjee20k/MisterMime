@@ -3,6 +3,7 @@ import type { Envelope } from "../../lib/envelope";
 import type { AgentStatus } from "../../lib/hub-client";
 import type { PresenceEntry } from "../../lib/presence";
 import { Unauthorized, type Hub } from "./backend";
+import { withPresence } from "./model";
 
 // Whether the agent list could be read: on the first load, and each time it is read again.
 export type HubStatus = "loading" | "ready" | "failed";
@@ -47,7 +48,7 @@ export function useHub(hub: Hub, onUnauthorized: () => void) {
           loadAgents();
           return previous;
         }
-        return previous.map((agent) => (agent.name === entry.name ? { ...agent, online, presence: online ? entry : null } : agent));
+        return previous.map((agent) => (agent.name === entry.name ? withPresence(agent, entry, online) : agent));
       });
       setPresence((previous) =>
         previous[0]?.who === entry.name && previous[0]?.online === online

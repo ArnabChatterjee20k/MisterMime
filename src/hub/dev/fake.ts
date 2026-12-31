@@ -1,5 +1,6 @@
 import type { Envelope } from "../../lib/envelope";
 import type { AgentStatus } from "../../lib/hub-client";
+import { toMembership } from "../../lib/membership";
 import type { PresenceMeta } from "../../lib/presence";
 import type { Account, Backend, LiveHandlers } from "../ui/backend";
 import type { Scenario } from "./scenarios";
@@ -97,10 +98,17 @@ export function fakeBus(scenario: Scenario, now: number): { backend: Backend; co
       const entry = {
         name,
         status: online ? status : "online",
-        meta: { harness: "Claude Code", ...before?.presence?.meta, ...meta },
+        // An agent that comes back publishes its epic and role again.
+        meta: {
+          harness: "Claude Code",
+          ...before?.presence?.meta,
+          ...(before?.epic ? { epic: before.epic } : {}),
+          ...(before?.role ? { role: before.role } : {}),
+          ...meta,
+        },
         updatedAt: new Date().toISOString(),
       };
-      const next: AgentStatus = { name, online, presence: online ? entry : null };
+      const next: AgentStatus = { name, online, presence: online ? entry : null, ...toMembership(entry.meta) };
       agents = before ? agents.map((agent) => (agent.name === name ? next : agent)) : [...agents, next];
       broadcast((on) => on.presence(entry, online));
     },

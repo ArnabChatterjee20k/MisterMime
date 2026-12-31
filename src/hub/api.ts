@@ -1,9 +1,10 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { agentExists, createCredentials, HUB_NAME, hubJwt, isAgentName, listAgents, refreshJwt, removeAgent } from "../lib/agents";
+import { agentExists, createCredentials, HUB_NAME, hubJwt, isAgentName, listAgents, refreshJwt, removeAgent, saveMembership } from "../lib/agents";
 import type { AppwriteServer } from "../lib/appwrite";
-import type { AgentStatus, ConnectResponse, SendInput } from "../lib/hub-client";
+import type { AgentStatus, ConnectInput, ConnectResponse, SendInput } from "../lib/hub-client";
 import { deliver, envelope, EVERYONE, history, HUMAN } from "../lib/messages";
-import { listPresence } from "../lib/presence";
+import { toMembership, type Membership } from "../lib/membership";
+import { listPresence, type PresenceEntry } from "../lib/presence";
 
 export type HubConfig = {
   server: AppwriteServer;
@@ -43,12 +44,7 @@ export function createHub({ server, endpoint, projectId, pushEndpoint, key, push
   }
 
   // A name is free unless another live session holds it. The same process asking again keeps its name.
-  async function freeName(desired: string, pid: number) {
-    const presence = await listPresence(server);
-    const taken = (name: string) => {
-      const entry = presence.get(name);
-      return entry !== undefined && entry.meta.pid !== pid;
-    };
+  function freeName(desired: string, taken: (name: string) => boolean) {
     if (!taken(desired)) return desired;
     for (let n = 2; ; n++) {
       const suffix = `-${n}`;
@@ -57,11 +53,20 @@ export function createHub({ server, endpoint, projectId, pushEndpoint, key, push
     }
   }
 
+  // An agent can work without this: only where it's shown while offline depends on it.
+  async function remember(name: string, membership: Membership) {
+    await saveMembership(server, name, membership).catch((error) =>
+      console.error(`could not save the epic of "${name}":`, message(error)),
+    );
+  }
+
   async function agentStatuses(): Promise<AgentStatus[]> {
     const [agents, presence] = await Promise.all([listAgents(server), listPresence(server)]);
     return agents.map((agent) => {
       const entry = presence.get(agent.name) ?? null;
-      return { name: agent.name, online: entry !== null, presence: entry };
+      // Online, the agent's presence says which epic it is in; offline, what it said when it connected.
+      const membership = entry ? toMembership(entry.meta) : agent.membership;
+      return { name: agent.name, online: entry !== null, presence: entry, ...membership };
     });
   }
 
@@ -86,11 +91,22 @@ export function createHub({ server, endpoint, projectId, pushEndpoint, key, push
 
     // An agent's MCP process signs in when its session starts, and again with a new name to rename.
     // The hub creates the Appwrite user if needed and returns that agent's credentials.
-    "POST /api/connect": async (request) => {
-      const { name, pid } = (await request.json().catch(() => ({}))) as { name?: string; pid?: number };
+    "POST /api/connect": async (request, caller) => {
+      const { name, pid, epic, role } = (await request.json().catch(() => ({}))) as Partial<ConnectInput>;
       if (!name || !isAgentName(name)) return fail(400, `Invalid agent name "${name}"`);
-      const assigned = await freeName(name, Number(pid));
+      const presence = await listPresence(server);
+      const taken = (other: string) => {
+        const entry: PresenceEntry | undefined = presence.get(other);
+        return entry !== undefined && entry.meta.pid !== Number(pid);
+      };
+      const assigned = freeName(name, taken);
       const credentials = await createCredentials(server, assigned, pushProvider);
+      if (epic === null || (typeof epic === "string" && isAgentName(epic))) await remember(assigned, toMembership({ epic, role }));
+      // A process that changes its name leaves its old user behind, which is no longer in the epic.
+      const previous = caller.kind === "agent" ? caller.name : assigned;
+      if (previous !== assigned && !taken(previous) && (await agentExists(server, previous))) {
+        await remember(previous, { epic: null, role: null });
+      }
       const response: ConnectResponse = {
         name: assigned,
         endpoint,
