@@ -228,7 +228,8 @@ async function leave() {
 // Signs in under `name`: credentials from the hub, then Push for messages and Realtime for presence.
 async function join(name: string): Promise<Membership> {
   await leave();
-  const config = await hub.connect(name, process.pid);
+  const role = EPIC && (ROLE === "coordinator" || ROLE === "worker") ? ROLE : null;
+  const config = await hub.connect({ name, pid: process.pid, epic: EPIC ?? null, role });
   hub.agent = config.name;
   const { sdk, push: pushClient, realtime: realtimeClient } = await agentClients(config);
   const refresh = setInterval(async () => {
@@ -256,7 +257,7 @@ async function join(name: string): Promise<Membership> {
     cwd: process.cwd(),
     pid: process.pid,
     ...(EPIC ? { epic: EPIC } : {}),
-    ...(EPIC && (ROLE === "coordinator" || ROLE === "worker") ? { role: ROLE } : {}),
+    ...(role ? { role } : {}),
   });
   member = { name: config.name, push, realtime, refresh };
   if (IS_MAIN) writeMainAgent(config.name);

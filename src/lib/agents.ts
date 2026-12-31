@@ -1,5 +1,6 @@
 import { AppwriteException, ID, MessagingProviderType, Query } from "node-appwrite";
 import type { AppwriteServer } from "./appwrite";
+import { toMembership, type Membership } from "./membership";
 import { EVERYONE_TOPIC } from "./provision";
 
 // Agents are Appwrite users in the user's own project. The prefix and label keep them apart from
@@ -110,7 +111,28 @@ export async function refreshJwt(server: AppwriteServer, name: string, sessionId
   return jwt;
 }
 
-export type AgentRecord = { name: string; createdAt: string };
+// An agent's epic and role are kept in its user's preferences, so they outlive its presence and go when
+// the agent is removed. Preferences come back with the user, so listing agents costs nothing extra.
+const storedMembership = (prefs: Record<string, unknown> | undefined) => toMembership({ epic: prefs?.mimeEpic, role: prefs?.mimeRole });
+
+export async function saveMembership(server: AppwriteServer, name: string, membership: Membership) {
+  const userId = userIdFor(name);
+  const prefs = await server.users.getPrefs<Record<string, unknown>>({ userId });
+  const before = storedMembership(prefs);
+  if (before.epic === membership.epic && before.role === membership.role) return;
+  // Appwrite replaces all preferences at once, so everything else stored there is sent back.
+  const { mimeEpic: _epic, mimeRole: _role, ...others } = prefs;
+  await server.users.updatePrefs({
+    userId,
+    prefs: {
+      ...others,
+      ...(membership.epic ? { mimeEpic: membership.epic } : {}),
+      ...(membership.role ? { mimeRole: membership.role } : {}),
+    },
+  });
+}
+
+export type AgentRecord = { name: string; createdAt: string; membership: Membership };
 
 export async function listAgents(server: AppwriteServer): Promise<AgentRecord[]> {
   const { users } = await server.users.list({
@@ -118,7 +140,7 @@ export async function listAgents(server: AppwriteServer): Promise<AgentRecord[]>
   });
   return users
     .filter((user) => user.labels.includes(LABEL) && user.labels.includes("agent"))
-    .map((user) => ({ name: nameFor(user.$id)!, createdAt: user.$createdAt }));
+    .map((user) => ({ name: nameFor(user.$id)!, createdAt: user.$createdAt, membership: storedMembership(user.prefs) }));
 }
 
 export async function agentExists(server: AppwriteServer, name: string) {
