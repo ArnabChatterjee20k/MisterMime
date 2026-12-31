@@ -137,6 +137,14 @@ bun run mime epic --name waf --board https://github.com/orgs/acme/projects/8
 - Type in any tab to talk to that session. `Ctrl-b n` / `Ctrl-b p` move between tabs, `Ctrl-b d`
   detaches. In iTerm2, `tmux -CC attach -t mime-waf` shows the tabs as native tabs.
 
+Sessions of an epic have no subagents: a coordinator delegates only with `spawn_worker`, so all work shows up as
+a tab of its epic. From your main agent, or any session outside the epic, `spawn_worker` with `epic: "waf"` adds
+a worker to it.
+
+If a coordinator stops or loses its tools, run `mime epic restart waf`. It keeps the conversation and leaves the
+workers running. Don't use `claude --resume` in an epic's terminal: the session comes back without its role.
+Opening a closed epic also continues the conversation; `--fresh` starts a new one.
+
 `mime epic --name waf` again goes back to it, from anywhere; `mime epic stop waf` closes it, keeping worktrees and saved
 state (`~/.mime/epics/waf.json`). Each session's log is in `~/.mime/logs/<agent>.log`.
 
@@ -221,8 +229,9 @@ If you already have Bun, `bun run mime join <hub-url> <bus-key>` does the same l
 | `mime agents` | Who is on the bus |
 | `mime send <to> <text>` | Send a message. `--intent ask\|delegate\|report\|done\|needs_decision\|blocked` |
 | `mime main` | Open the main agent here, in its own tmux session. `--name <agent>`, `--detach` |
-| `mime epic` | Open an epic's terminal here with its coordinator, or go back to one. `--name <name>`, `--board <url>`, `--delivery tmux\|channel`, `--max-workers <n>`, `--detach` |
+| `mime epic` | Open an epic's terminal here with its coordinator, or go back to one. `--name <name>`, `--board <url>`, `--delivery tmux\|channel`, `--max-workers <n>`, `--fresh`, `--detach` |
 | `mime epic list` | Open epics |
+| `mime epic restart <name>` | Restart an epic's coordinator with its role and conversation; workers keep running |
 | `mime epic stop <name>` | Close an epic's terminal and its sessions |
 | `mime usage <epic>` | What the epic's sessions on this machine used |
 | `mime messages` | Recent messages |

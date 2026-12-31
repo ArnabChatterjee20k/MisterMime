@@ -14,7 +14,7 @@ The goal is to move work to an epic so it runs in parallel and this session stay
    - decisions taken, and what was ruled out;
    - what is left;
    - links: issues, board, repos.
-3. **`start_epic`** with the brief. Add a name if one is obvious, the board if there is one, and `cwd` when the work lives in another repo.
+3. **If the work belongs to an epic that is open** (`epics`), use `spawn_worker` with that `epic`, one per task. Otherwise **`start_epic`** with the brief. Add a name if one is obvious, the board if there is one, and `cwd` when the work lives in another repo.
 4. **Tell the human** in two lines: the epic's name and how to watch it (`tmux attach -t mime-<epic>`). Its coordinator reports to them there and on the dashboard.
 
 Then stop working on what you handed off, so two sessions never change the same thing.

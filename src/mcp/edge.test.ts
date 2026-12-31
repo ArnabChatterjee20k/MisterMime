@@ -76,10 +76,10 @@ test("the main agent and plain sessions can start epics, a coordinator gets the 
   const worker = await edge({ MIME_EPIC: epic, MIME_ROLE: "worker", MIME_AGENT: "e1-w9" });
   const plain = await edge({});
 
-  expect(await names(main)).toEqual(["send", "agents", "set_name", "connect", "start_epic", "epics"]);
+  expect(await names(main)).toEqual(["send", "agents", "set_name", "connect", "start_epic", "epics", "spawn_worker"]);
   expect(await names(lead)).toEqual(["send", "agents", "set_name", "connect", "name_epic", "spawn_worker", "workers", "focus_worker", "close_worker"]);
   expect(await names(worker)).toEqual(["send", "agents", "set_name", "connect"]);
-  expect(await names(plain)).toEqual(["send", "agents", "set_name", "connect", "start_epic", "epics"]);
+  expect(await names(plain)).toEqual(["send", "agents", "set_name", "connect", "start_epic", "epics", "spawn_worker"]);
 
   // Calling a tool it was not given changes nothing either.
   expect((await call(worker, "spawn_worker", { name: "sneaky" })).isError).toBe(true);
@@ -200,6 +200,45 @@ test("spawn_worker refuses past the epic's limit, and closing a worker frees a p
     expect((await spawn("e")).isError).toBe(false);
   } finally {
     closeEpic("cap");
+  }
+});
+
+test("a session outside an epic adds a worker to an open one, which reports to that epic's coordinator", async () => {
+  const main = await edge({ MIME_ROLE: "main", MIME_AGENT: "main" });
+  writeEpic({ epic: "join", repo, delivery: "tmux", createdAt: "2026-12-17T00:00:00.000Z", workers: {} });
+  openEpic("join", { name: "coordinator", cwd: repo, command: ["sleep", "300"], env: {} });
+  try {
+    const unsaid = await call(main, "spawn_worker", { name: "j1", prompt: "x" });
+    expect(unsaid.isError).toBe(true);
+    expect(unsaid.text).toContain("Say which epic");
+    expect((await call(main, "spawn_worker", { epic: "closed", name: "j1", prompt: "x" })).isError).toBe(true);
+
+    const added = await call(main, "spawn_worker", { epic: "join", name: "j1", worktree: false, prompt: "x" });
+    expect(added.text).toContain('reports to "join-coordinator"');
+    expect(await launched("join-j1")).toContain("MIME_COORDINATOR=join-coordinator");
+    expect(readEpic("join")?.workers.j1?.agent).toBe("join-j1");
+  } finally {
+    closeEpic("join");
+  }
+});
+
+test("a session that lost its role in an epic's terminal adds workers to that epic and cannot start another", async () => {
+  writeEpic({ epic: "lost", repo, delivery: "tmux", createdAt: "2026-12-17T00:00:00.000Z", workers: {} });
+  openEpic("lost", { name: "coordinator", cwd: repo, command: ["sleep", "300"], env: {} });
+  try {
+    // What `claude --resume` typed by hand gives the edge: the pane, but no MIME_ROLE or MIME_EPIC.
+    const resumed = await edge({ TMUX_PANE: listTabs("lost")[0]!.pane });
+    expect(resumed.getInstructions()).toContain("mime epic restart lost");
+
+    const second = await call(resumed, "start_epic", { brief: "x", name: "second" });
+    expect(second.isError).toBe(true);
+    expect(second.text).toContain('belongs to epic "lost"');
+    expect(epicRunning("second")).toBe(false);
+
+    expect((await call(resumed, "spawn_worker", { name: "l1", worktree: false, prompt: "x" })).isError).toBe(false);
+    expect(listTabs("lost").map((tab) => tab.name)).toEqual(["coordinator", "l1"]);
+  } finally {
+    closeEpic("lost");
   }
 });
 
