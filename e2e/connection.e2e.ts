@@ -15,6 +15,28 @@ async function openLive(page: Page, at = "") {
   expect(await bus.connections(page)).toEqual({ open: 1, tried: 1 });
 }
 
+for (const [at, empty] of [
+  ["agent/atlas-tiles", "No messages with atlas-tiles yet."],
+  ["everyone", "Nothing sent to everyone yet."],
+] as const) {
+  test(`doesn't call a conversation empty while it loads or after it failed: ${at}`, async ({ page }) => {
+    await open(page, "slow", at);
+    await expect(page.getByText("Loading messages…")).toBeVisible();
+    await expect(page.getByText(empty)).toHaveCount(0);
+    await page.clock.runFor(3000);
+    await expect(page.getByText("Loading messages…")).toHaveCount(0);
+
+    await open(page, "errors", at);
+    await page.clock.runFor(100);
+    await expect(page.getByText("The messages couldn't be loaded.")).toBeVisible();
+    await expect(page.getByText(empty)).toHaveCount(0);
+
+    await open(page, "empty", at);
+    await page.clock.runFor(100);
+    await expect(page.getByText(empty)).toBeVisible();
+  });
+}
+
 test("offers a retry when nothing could be loaded, and recovers", async ({ page }) => {
   await open(page, "errors");
   await page.clock.runFor(100);
