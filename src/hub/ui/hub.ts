@@ -16,6 +16,7 @@ export function useHub(hub: Hub, onUnauthorized: () => void) {
   const [messages, setMessages] = useState<Envelope[]>([]);
   const [presence, setPresence] = useState<PresenceEvent[]>([]);
   const [status, setStatus] = useState<HubStatus>("loading");
+  const [messagesStatus, setMessagesStatus] = useState<HubStatus>("loading");
   const failed = useCallback(
     (error: unknown) => {
       if (error instanceof Unauthorized) onUnauthorized();
@@ -38,7 +39,16 @@ export function useHub(hub: Hub, onUnauthorized: () => void) {
 
   useEffect(() => {
     loadAgents();
-    hub.messages().then(setMessages).catch(failed);
+    hub
+      .messages()
+      .then((list) => {
+        setMessages(list);
+        setMessagesStatus("ready");
+      })
+      .catch((error) => {
+        setMessagesStatus("failed");
+        failed(error);
+      });
   }, [loadAgents, failed, hub]);
 
   useEffect(() => {
@@ -81,7 +91,7 @@ export function useHub(hub: Hub, onUnauthorized: () => void) {
     [hub],
   );
 
-  return { status, agents, messages, presence, send: hub.send, remove, setupCommand };
+  return { status, messagesStatus, agents, messages, presence, send: hub.send, remove, setupCommand };
 }
 
 // Small per-browser preferences: motion on/off and when each conversation was last read.
