@@ -44,7 +44,7 @@ test("epics where everyone is offline are folded away, but can be found", async 
   const card = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "lantern" }) });
   await expect(page.getByRole("heading", { name: "atlas" })).toBeVisible();
   await expect(card).toBeHidden();
-  await page.getByRole("region", { name: "Epics" }).getByText("Finished epics · 1").click();
+  await page.getByRole("region", { name: "Epics" }).getByText("Offline epics · 1").click();
   await expect(card).toBeVisible();
 
   await page.getByRole("searchbox", { name: "Find an epic or agent" }).fill("lantern");
@@ -56,5 +56,5 @@ test("an offline epic that waits for you is not finished", async ({ page }) => {
   await open(page, "offline");
   await bus.message(page, { from: "lantern-parser", body: "Which grammar should I use?", intent: "needs_decision", thread: "grammar" });
   await expect(page.getByRole("article")).toHaveCount(2);
-  await expect(page.getByText("Finished epics")).toHaveCount(0);
+  await expect(page.getByText("Offline epics")).toHaveCount(0);
 });

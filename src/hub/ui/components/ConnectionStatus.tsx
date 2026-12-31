@@ -1,26 +1,67 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { HubStatus } from "../hub";
+import type { Link } from "../live";
 
-// A line under the top bar about the connection to the hub. Empty while all is well; it stays in the
-// page so screen readers announce a change.
-export function ConnectionStatus({ status }: { status: HubStatus }) {
+type Hub = { status: { agents: HubStatus; messages: HubStatus }; link: Link; retry: () => void };
+
+// Lets any view say whether its data is there, without passing it down.
+export const HubContext = createContext<Hub>({
+  status: { agents: "loading", messages: "loading" },
+  link: { trouble: false, trying: false },
+  retry: () => {},
+});
+
+function useOffline() {
+  const [offline, setOffline] = useState(() => !navigator.onLine);
+  useEffect(() => {
+    const update = () => setOffline(!navigator.onLine);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+  return offline;
+}
+
+// A line under the top bar while the page may be out of date. The text's element is always there, so
+// screen readers announce a change.
+export function ConnectionStatus() {
+  const { status, link, retry } = useContext(HubContext);
+  const offline = useOffline();
+  const failed = status.agents === "failed" || status.messages === "failed";
+  const shown = failed || link.trouble;
+  let text = "";
+  if (shown && offline) text = "You're offline. This page catches up when you're back.";
+  else if (failed) text = "The hub didn't answer. Trying again by itself.";
+  else if (shown) text = "Connection lost, so this page may be out of date. Reconnecting by itself.";
   return (
-    <div className="connection" role="status">
-      {status === "failed" && "The hub didn't answer, so this page may be out of date. Reload to try again."}
+    <div className={shown ? "connection is-shown" : "connection"}>
+      <span role="status">{text}</span>
+      {shown && (
+        // Stays focusable while it tries, so the keyboard doesn't lose its place.
+        <button type="button" className="retry" aria-disabled={link.trying} onClick={() => !link.trying && retry()}>
+          {link.trying ? "Trying…" : "Try again"}
+        </button>
+      )}
     </div>
   );
 }
 
-// Stands in for a view's content until the agent list is there.
-export function Waiting({ status }: { status: HubStatus }) {
-  return <p className="waiting">{status === "failed" ? "The agents couldn't be loaded." : "Loading agents…"}</p>;
+function Missing({ what, status }: { what: string; status: HubStatus }) {
+  // The line under the top bar offers the retry.
+  if (status === "failed") return <span className="waiting is-failed">The {what} couldn't be loaded.</span>;
+  return <span className="waiting">Loading {what}…</span>;
 }
 
-export const MessagesStatus = createContext<HubStatus>("loading");
+// Stands in for a view's content until the agent list is there.
+export function Waiting() {
+  return <Missing what="agents" status={useContext(HubContext).status.agents} />;
+}
 
 // Around the text for "there are no messages", which is only true once they have loaded.
 export function NoMessages({ children }: { children: ReactNode }) {
-  const status = useContext(MessagesStatus);
-  if (status === "ready") return <>{children}</>;
-  return <span className="waiting">{status === "failed" ? "The messages couldn't be loaded." : "Loading messages…"}</span>;
+  const { messages } = useContext(HubContext).status;
+  return messages === "ready" ? <>{children}</> : <Missing what="messages" status={messages} />;
 }

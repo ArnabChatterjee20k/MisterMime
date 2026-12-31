@@ -32,7 +32,7 @@ export function EpicView({ name, epic, status, queue, unread, motion, now }: Pro
             No agent belongs to this epic now. <a href="#/">See the epics there are</a>.
           </p>
         ) : (
-          <Waiting status={status} />
+          <Waiting />
         )}
       </div>
     );

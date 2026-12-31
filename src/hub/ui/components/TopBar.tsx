@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import type { AgentStatus } from "../../../lib/hub-client";
 import { waitingText, type Team } from "../epics";
-import type { HubStatus } from "../hub";
 import { openView, epicHref } from "../route";
 import { AgentLink } from "./AgentLink";
 import { MenuIcon, SearchIcon } from "./Icons";
 
 type Props = {
-  status: HubStatus;
+  // Whether "nothing waits on you" can be trusted: the messages are here and up to date.
+  allClear: boolean;
   team: Team;
   agents: AgentStatus[];
   needs: number;
@@ -18,7 +18,7 @@ type Props = {
 
 const MOST = 12;
 
-export function TopBar({ status, team, agents, needs, motion, menuOpen, onMenu }: Props) {
+export function TopBar({ allClear, team, agents, needs, motion, menuOpen, onMenu }: Props) {
   const [query, setQuery] = useState("");
   const box = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -97,7 +97,7 @@ export function TopBar({ status, team, agents, needs, motion, menuOpen, onMenu }
         )}
       </div>
       {/* "All clear" is only true once everything has loaded. */}
-      {(needs > 0 || status === "ready") && (
+      {(needs > 0 || allClear) && (
         <a
           className={needs ? "need-pill has-needs" : "need-pill"}
           href="#/"

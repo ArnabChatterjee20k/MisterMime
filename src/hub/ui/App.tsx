@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useOwner } from "./auth";
 import type { Backend, Hub } from "./backend";
 import { Chat } from "./components/Chat";
-import { ConnectionStatus, MessagesStatus } from "./components/ConnectionStatus";
+import { ConnectionStatus, HubContext } from "./components/ConnectionStatus";
 import { EpicView } from "./components/EpicView";
 import { NeedsQueue } from "./components/NeedsQueue";
 import { Overview } from "./components/Overview";
@@ -32,7 +32,8 @@ export function App({ backend }: { backend: Backend }) {
 type DashboardProps = { email: string; hub: Hub; onSignOut: () => void; motion: boolean; onMotion: () => void };
 
 function Dashboard({ email, hub, onSignOut, motion, onMotion }: DashboardProps) {
-  const { status, messagesStatus, agents, messages, presence, send, remove, setupCommand } = useHub(hub, onSignOut);
+  const { status, link, retry, agents, messages, presence, send, remove, setupCommand } = useHub(hub, onSignOut);
+  const context = useMemo(() => ({ status, link, retry }), [status, link, retry]);
   const view = useView();
   const [menuOpen, setMenuOpen] = useState(false);
   const [readAt, setReadAt] = useStored<Record<string, number>>("mime.readAt", {});
@@ -60,10 +61,10 @@ function Dashboard({ email, hub, onSignOut, motion, onMotion }: DashboardProps) 
   const queue = (items: Need[]) => <NeedsQueue needs={items} agents={agents} epicOf={team.epicOf} now={now} motion={motion} />;
 
   return (
-    <MessagesStatus value={messagesStatus}>
+    <HubContext value={context}>
       <div className="shell">
         <Sidebar
-          status={status}
+          status={status.agents}
           team={team}
           view={view}
           unread={unread}
@@ -76,11 +77,11 @@ function Dashboard({ email, hub, onSignOut, motion, onMotion }: DashboardProps) 
           onClose={closeMenu}
         />
         <main className="main">
-          <TopBar status={status} team={team} agents={agents} needs={needs.length} motion={motion} menuOpen={menuOpen} onMenu={() => setMenuOpen(true)} />
-          <ConnectionStatus status={status} />
+          <TopBar allClear={status.messages === "ready" && !link.trouble} team={team} agents={agents} needs={needs.length} motion={motion} menuOpen={menuOpen} onMenu={() => setMenuOpen(true)} />
+          <ConnectionStatus />
           {view.kind === "overview" && (
             <Overview
-              status={status}
+              status={status.agents}
               team={team}
               agents={agents}
               messages={messages}
@@ -96,7 +97,7 @@ function Dashboard({ email, hub, onSignOut, motion, onMotion }: DashboardProps) 
             <EpicView
               key={view.name}
               name={view.name}
-              status={status}
+              status={status.agents}
               epic={team.epics.find((epic) => epic.name === view.name)}
               queue={queue}
               unread={unread}
@@ -120,6 +121,6 @@ function Dashboard({ email, hub, onSignOut, motion, onMotion }: DashboardProps) 
           )}
         </main>
       </div>
-    </MessagesStatus>
+    </HubContext>
   );
 }
