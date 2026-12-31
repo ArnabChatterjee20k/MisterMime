@@ -25,12 +25,15 @@ export type Hub = {
   remove: (name: string) => Promise<void>;
   // The bus key, for the setup command.
   key: () => Promise<string>;
-  // Starts live updates and returns how to stop them.
+  // Opens one live connection and returns how to close it. It never reconnects by itself: live.ts does.
   live: (on: LiveHandlers) => () => void;
 };
 
 export type LiveHandlers = {
   presence: (entry: PresenceEntry, online: boolean) => void;
   message: (message: Envelope) => void;
-  failed: (error: unknown) => void;
+  // Live updates arrive from now on.
+  open: () => void;
+  // The connection broke or couldn't open, and is closed. Called at most once, and not after closing it.
+  lost: (error: unknown) => void;
 };

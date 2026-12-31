@@ -41,18 +41,6 @@ test("follows agents and messages as they arrive", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Messages" })).toContainText("May I rename the search page?");
 });
 
-test("shows nothing live while disconnected, and the rest after a reload", async ({ page }) => {
-  await open(page, "epic");
-  await expect(page.getByRole("heading", { name: "atlas" })).toBeVisible();
-  await bus.connected(page, false);
-  await bus.message(page, { from: "atlas-tiles", body: "Lost on the way" });
-  await bus.connected(page, true);
-  await bus.message(page, { from: "atlas-tiles", body: "Back again" });
-  const activity = page.getByRole("region", { name: "Recent activity" });
-  await expect(activity).toContainText("Back again");
-  await expect(activity).not.toContainText("Lost on the way");
-});
-
 test("fills in once slow requests finish", async ({ page }) => {
   await page.clock.install();
   await open(page, "slow");

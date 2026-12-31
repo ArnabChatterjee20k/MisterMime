@@ -1,8 +1,12 @@
 /* Loading, errors and the connection to the hub: ConnectionStatus.tsx */
-.connection:empty { display: none; }
-.connection { flex-shrink: 0; padding: 10px 28px; background: #2a1e0b; color: #f7c877; font-size: 13.5px; }
-.waiting { margin: 0; font-size: 14.5px; color: var(--muted); }
+.connection.is-shown { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 8px 28px; background: #2a1e0b; color: #f7c877; font-size: 13.5px; line-height: 1.4; }
+.waiting { font-size: 14.5px; color: var(--muted); }
+.waiting.is-failed { color: #f2948a; }
+.retry { flex-shrink: 0; min-width: 88px; min-height: 34px; padding: 0 14px; border: 1px solid currentColor; border-radius: 9px; background: transparent; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.retry:hover { background: rgba(255, 255, 255, 0.06); }
+.retry[aria-disabled="true"] { opacity: 0.6; cursor: default; }
 
 @media (max-width: 760px) {
-  .connection { padding: 10px 16px; }
+  .connection.is-shown { padding: 8px 16px; }
+  .retry { min-height: 40px; }
 }

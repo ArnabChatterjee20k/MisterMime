@@ -14,6 +14,8 @@ export type Scenario = {
   account?: Account | null;
   // How long each request to the hub takes, in milliseconds.
   latency?: number;
+  // How much longer the live connection takes to open, in milliseconds.
+  connecting?: number;
   failing?: boolean;
   connected?: boolean;
 };
@@ -222,14 +224,15 @@ export const SCENARIOS: Record<string, Scenario> = {
   epic: { about: "one epic: a coordinator and three workers", bus: oneEpic },
   epics: { about: "three epics, one with 28 workers, and two agents outside them", bus: severalEpics },
   offline: { about: "one epic with two workers offline, one with nobody online, and two offline agents outside them", bus: someOffline },
-  many: { about: "over 100 agents: four finished epics, two running ones, and two agents outside them", bus: manyAgents },
+  many: { about: "over 100 agents: four epics that are offline, two running ones, and two agents outside them", bus: manyAgents },
   needs: { about: "a decision, a blocked worker and a question wait for you; one decision is answered", bus: needsYou },
   long: { about: "long messages, code, a long link and a long agent name", bus: longMessages },
   progress: { about: "a day of progress reports around a result, a decision and a blocker", bus: progressReports },
   history: { about: "400 messages", bus: longHistory },
   slow: { about: "each request takes 3 seconds", bus: oneEpic, latency: 3000 },
+  connecting: { about: "the live connection opens 3 seconds after the page has loaded", bus: oneEpic, connecting: 3000 },
   errors: { about: "every request to the hub fails", bus: oneEpic, failing: true },
-  disconnected: { about: "no live connection: nothing arrives until you reload", bus: oneEpic, connected: false },
+  disconnected: { about: "no live connection: the page says so and keeps trying", bus: oneEpic, connected: false },
   "signed-out": { about: 'the sign-in screen; any password works, except "wrong"', bus: oneEpic, account: null },
   "not-owner": { about: "signed in without access", bus: oneEpic, account: { email: "guest@example.com", owner: false } },
 };
