@@ -45,6 +45,19 @@ test("an offline agent keeps the epic and role it connected with, and removing i
   expect(places(await hub.agents())).toEqual({ "atlas-tiles": null });
 });
 
+test("agents past the first page are listed, online ones too", async () => {
+  const hub = setup();
+  const names = Array.from({ length: 130 }, (_, index) => `atlas-${index}`);
+  for (const name of names) await hub.connect({ name, pid: 1 });
+  for (const name of names) hub.online(name, { pid: 1, epic: "atlas", role: "worker" });
+
+  const agents = await hub.agents();
+  expect(agents.map((agent) => agent.name)).toEqual(names);
+  expect(agents[120]).toMatchObject({ name: "atlas-120", online: true, epic: "atlas", role: "worker" });
+  // Its name is taken, though its presence is on the second page.
+  expect((await hub.connect({ name: "atlas-120", pid: 2 })).name).toBe("atlas-120-2");
+});
+
 test("while an agent is online, its presence decides", async () => {
   const hub = setup();
   await hub.connect({ name: "one", pid: 1, epic: "atlas", role: "worker" });
