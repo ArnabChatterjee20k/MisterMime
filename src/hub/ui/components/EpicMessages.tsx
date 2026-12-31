@@ -3,6 +3,7 @@ import type { Envelope } from "../../../lib/messages";
 import { ago } from "../epics";
 import { EVERYONE, INTENT_STYLE, YOU } from "../model";
 import { agentHref } from "../route";
+import { NoMessages } from "./ConnectionStatus";
 
 const PAGE = 20;
 
@@ -17,7 +18,11 @@ export function EpicMessages({ messages, now }: { messages: Envelope[]; now: num
   return (
     <section className="epic-messages" aria-labelledby="epic-messages-title">
       <h2 id="epic-messages-title">Messages</h2>
-      {messages.length === 0 && <p className="quiet">No messages in this epic yet.</p>}
+      {messages.length === 0 && (
+        <p className="quiet">
+          <NoMessages>No messages in this epic yet.</NoMessages>
+        </p>
+      )}
       <ol>
         {newest.map((message) => {
           const style = INTENT_STYLE[message.intent] ?? INTENT_STYLE.report;

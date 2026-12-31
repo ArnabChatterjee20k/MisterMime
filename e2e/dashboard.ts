@@ -34,6 +34,8 @@ export const bus = {
   presence: (page: Page, ...args: Parameters<FakeControls["presence"]>) => page.evaluate((a) => window.mimeDev.presence(...a), args),
   connected: (page: Page, on: boolean) => page.evaluate((value) => window.mimeDev.connected(value), on),
   failing: (page: Page, on: boolean) => page.evaluate((value) => window.mimeDev.failing(value), on),
+  answering: (page: Page, on: boolean) => page.evaluate((value) => window.mimeDev.answering(value), on),
+  connections: (page: Page) => page.evaluate(() => window.mimeDev.connections()),
 };
 
 // An agent in a list. Its label is "<name>, <role>, <status>, <unread>", as far as each applies.

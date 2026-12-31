@@ -44,7 +44,7 @@ export function Sidebar({ status, team, view, unread, motion, onMotion, email, o
   const openAgent = view.kind === "agent" ? view.name : undefined;
   const openEpic = view.kind === "epic" ? view.name : openAgent && team.epicOf(openAgent);
   const running = team.epics.filter((epic) => epic.running);
-  const finished = team.epics.filter((epic) => !epic.running);
+  const offlineEpics = team.epics.filter((epic) => !epic.running);
   const online = team.others.filter((agent) => agent.online);
   const offline = team.others.filter((agent) => !agent.online);
 
@@ -109,10 +109,10 @@ export function Sidebar({ status, team, view, unread, motion, onMotion, email, o
           {status === "ready" && team.epics.length === 0 && <p className="quiet group-empty">None yet</p>}
           <ul className="plain-list">{running.map(epicLink)}</ul>
           {/* Folds open by themselves around the view you are in. */}
-          {finished.length > 0 && (
-            <details className="fold" open={finished.some((epic) => epic.name === openEpic)}>
-              <summary>Finished epics · {finished.length}</summary>
-              <ul className="plain-list">{finished.map(epicLink)}</ul>
+          {offlineEpics.length > 0 && (
+            <details className="fold" open={offlineEpics.some((epic) => epic.name === openEpic)}>
+              <summary>Offline epics · {offlineEpics.length}</summary>
+              <ul className="plain-list">{offlineEpics.map(epicLink)}</ul>
             </details>
           )}
 

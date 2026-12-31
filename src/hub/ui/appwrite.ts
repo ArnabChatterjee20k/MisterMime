@@ -1,4 +1,4 @@
-import { Account, Channel, Client, Push, Realtime, type Models } from "appwrite";
+import { Account, AppwriteException, Channel, Client, Push, Realtime, type Models } from "appwrite";
 import { parsePush } from "../../lib/envelope";
 import type { PresenceEntry, RawPresence } from "../../lib/presence";
 import { Unauthorized, type Auth, type Backend, type Hub, type LiveHandlers } from "./backend";
@@ -7,7 +7,6 @@ import { Unauthorized, type Auth, type Backend, type Hub, type LiveHandlers } fr
 const OWNER_LABEL = "mimeowner";
 // Appwrite JWTs last 15 minutes; make a new one well before that.
 const JWT_REUSE_MS = 10 * 60 * 1000;
-const ACCESS_REFRESH_MS = 45 * 60 * 1000;
 
 type Token = () => Promise<string>;
 type Access = { endpoint: string; projectId: string; pushEndpoint?: string; jwt: string };
@@ -56,7 +55,11 @@ function appwriteAuth(): { auth: Auth; token: Token } {
   // What the page sends the hub to prove who it is.
   const token = async () => {
     if (cached && Date.now() - cached.at < JWT_REUSE_MS) return cached.jwt;
-    const { jwt } = await (await account()).createJWT();
+    const { jwt } = await (await account()).createJWT().catch((error) => {
+      // The session ended, so trying again can't help.
+      if (error instanceof AppwriteException && error.code === 401) throw new Unauthorized(error.message);
+      throw error;
+    });
     cached = { jwt, at: Date.now() };
     return jwt;
   };
@@ -97,50 +100,54 @@ function toEntry(raw: RawPresence): PresenceEntry | null {
 
 // The hub only answers requests. Everything live comes straight from Appwrite, as the hub's user:
 // presence over Realtime, and new messages over Push (the hub's user gets a copy of every message).
+//
+// The two count as one connection: when either breaks, both close. Each would reconnect by itself, but on
+// its own schedule and, for Push, with the access it started with, which lasts an hour. What they report:
+// - Realtime: onClose for every closed socket, onError for socket errors and errors the server sends. It
+//   ignores missing answers to its pings, so it can't tell that the network silently went away.
+// - Push: onClose and onError too, also when the broker misses a ping (every 60 seconds).
 function live(token: Token, on: LiveHandlers) {
-  let stopped = false;
+  let closed = false;
   let realtime: Realtime | null = null;
   let push: Push | null = null;
-  let refresh: ReturnType<typeof setInterval> | undefined;
 
-  const onPush = (data: string) => {
-    const message = parsePush(data);
-    if (message) on.message(message);
+  const close = () => {
+    closed = true;
+    push?.close();
+    realtime?.disconnect().catch(() => {});
+  };
+  const lost = (error: unknown) => {
+    if (closed) return;
+    close();
+    on.lost(error);
   };
 
   (async () => {
     const access = await api<Access>(token, "/api/access");
-    if (stopped) return;
+    if (closed) return;
     const client = new Client().setEndpoint(access.endpoint).setProject(access.projectId).setJWT(access.jwt);
     if (access.pushEndpoint) client.setPushEndpoint(access.pushEndpoint);
 
     realtime = new Realtime(client);
+    realtime.onClose(() => lost(new Error("Realtime closed")));
+    realtime.onError((error) => lost(error));
     await realtime.subscribe(Channel.presences(), (event) => {
       const entry = toEntry(event.payload as RawPresence);
       if (entry) on.presence(entry, !event.events.some((name) => name.endsWith(".delete")));
     });
+    if (closed) return;
 
-    // QoS 0: history already comes from the hub, so there is no need to replay what was missed.
-    push = new Push(client);
-    let subscription = await push.subscribe((incoming) => onPush(incoming.data), { retry: false });
+    push = new Push(client).onClose(() => lost(new Error("Push closed"))).onError(lost);
+    // QoS 0: after reconnecting the page reads the history again, so nothing needs replaying.
+    await push.subscribe(
+      (incoming) => {
+        const message = parsePush(incoming.data);
+        if (message) on.message(message);
+      },
+      { retry: false },
+    );
+    if (!closed) on.open();
+  })().catch(lost);
 
-    // The JWT lasts an hour. Realtime picks up the new one when it reconnects; Push only reads the
-    // credential when subscribing, so subscribe again with it.
-    refresh = setInterval(async () => {
-      try {
-        client.setJWT((await api<Access>(token, "/api/access")).jwt);
-        subscription.unsubscribe();
-        subscription = await push!.subscribe((incoming) => onPush(incoming.data), { retry: false });
-      } catch {
-        // Try again at the next refresh.
-      }
-    }, ACCESS_REFRESH_MS);
-  })().catch(on.failed);
-
-  return () => {
-    stopped = true;
-    clearInterval(refresh);
-    push?.close();
-    void realtime?.disconnect();
-  };
+  return close;
 }

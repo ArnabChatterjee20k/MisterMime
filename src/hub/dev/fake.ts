@@ -12,25 +12,33 @@ export type FakeControls = {
   message: (message: Pick<Envelope, "from" | "body"> & Partial<Envelope>) => void;
   // A name the bus doesn't know yet joins it.
   presence: (name: string, status: "online" | "idle" | "working" | "offline", meta?: Partial<PresenceMeta>) => void;
-  // While disconnected, nothing arrives live and nothing is replayed later, as on the real bus.
+  // `false` drops every live connection and refuses new ones. As on the real bus, what happens meanwhile
+  // isn't replayed: the page has to read it.
   connected: (on: boolean) => void;
   // Every request to the hub fails.
   failing: (on: boolean) => void;
+  // `false`: requests get no answer at all, as when the network drops silently.
+  answering: (on: boolean) => void;
+  // How many live connections are open, and how many were ever tried.
+  connections: () => { open: number; tried: number };
   agents: () => string[];
 };
 
-// An in-memory bus with the hub's behaviour (hub/api.ts). Like the real one, a sent message shows up
-// through the live connection, not through the answer to the request.
+// An in-memory bus with the hub's behaviour (hub/api.ts). Like the real one, it answers a sent
+// message with its envelope, and also delivers it through the live connection if there is one.
 export function fakeBus(scenario: Scenario, now: number): { backend: Backend; controls: FakeControls } {
   let { agents, messages } = scenario.bus(now);
   let account: Account | null = scenario.account === undefined ? { email: "owner@example.com", owner: true } : scenario.account;
   let connected = scenario.connected ?? true;
   let failing = scenario.failing ?? false;
   const listeners = new Set<LiveHandlers>();
+  let answering = true;
+  let tried = 0;
   let sent = 0;
 
   const request = async <T>(answer: () => T): Promise<T> => {
     await new Promise((resolve) => setTimeout(resolve, scenario.latency ?? 0));
+    if (!answering) return new Promise(() => {});
     if (failing) throw new Error("The hub answered 500");
     return answer();
   };
@@ -38,7 +46,7 @@ export function fakeBus(scenario: Scenario, now: number): { backend: Backend; co
     if (!agents.some((agent) => agent.name === name)) throw new Error(`No agent named "${name}"`);
   };
   const broadcast = (tell: (on: LiveHandlers) => void) => {
-    if (connected) listeners.forEach(tell);
+    listeners.forEach(tell);
   };
 
   const deliver = (message: Pick<Envelope, "from" | "body"> & Partial<Envelope>) => {
@@ -83,9 +91,24 @@ export function fakeBus(scenario: Scenario, now: number): { backend: Backend; co
         }),
       key: () => request(() => FAKE_KEY),
       live: (on) => {
-        listeners.add(on);
-        if (!connected) on.failed(new Error("No live connection"));
-        return () => listeners.delete(on);
+        let closed = false;
+        tried++;
+        // It asks the hub for access first, so it fails when the hub does.
+        request(() => {
+          if (!connected) throw new Error("No live connection");
+        }).then(
+          async () => {
+            if (scenario.connecting) await new Promise((resolve) => setTimeout(resolve, scenario.connecting));
+            if (closed) return;
+            listeners.add(on);
+            on.open();
+          },
+          (error) => !closed && on.lost(error),
+        );
+        return () => {
+          closed = true;
+          listeners.delete(on);
+        };
       },
     },
   };
@@ -114,10 +137,18 @@ export function fakeBus(scenario: Scenario, now: number): { backend: Backend; co
     },
     connected: (on) => {
       connected = on;
+      if (on) return;
+      const dropped = [...listeners];
+      listeners.clear();
+      for (const listener of dropped) listener.lost(new Error("Connection lost"));
     },
     failing: (on) => {
       failing = on;
     },
+    answering: (on) => {
+      answering = on;
+    },
+    connections: () => ({ open: listeners.size, tried }),
     agents: () => agents.map((agent) => agent.name),
   };
   return { backend, controls };

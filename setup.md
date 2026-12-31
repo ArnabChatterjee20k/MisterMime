@@ -239,13 +239,14 @@ Choose what the bus looks like in the address, `/?scenario=<name>`. The command 
 | `epic` | one epic: a coordinator and three workers |
 | `epics` (default) | three epics, one with 28 workers, and two agents outside them |
 | `offline` | one epic with two workers offline, one with nobody online, and two offline agents outside them |
-| `many` | over 100 agents: four finished epics, two running ones, and two agents outside them |
+| `many` | over 100 agents: four epics that are offline, two running ones, and two agents outside them |
 | `needs` | a decision, a blocked worker and a question wait for you; one decision is answered |
 | `long` | long messages, code, a long link and a long agent name |
 | `history` | 400 messages |
 | `slow` | each request takes 3 seconds |
+| `connecting` | the live connection opens 3 seconds after the page has loaded |
 | `errors` | every request to the hub fails |
-| `disconnected` | no live connection: nothing arrives until you reload |
+| `disconnected` | no live connection: the page says so and keeps trying |
 | `signed-out` | the sign-in screen; any password works, except "wrong" |
 | `not-owner` | signed in without access |
 
