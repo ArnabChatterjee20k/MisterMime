@@ -242,6 +242,7 @@ Choose what the bus looks like in the address, `/?scenario=<name>`. The command 
 | `many` | over 100 agents: four epics that are offline, two running ones, and two agents outside them |
 | `needs` | a decision, a blocked worker and a question wait for you; one decision is answered |
 | `long` | long messages, code, a long link and a long agent name |
+| `progress` | a day of progress reports around a result, a decision and a blocker |
 | `history` | 400 messages |
 | `slow` | each request takes 3 seconds |
 | `connecting` | the live connection opens 3 seconds after the page has loaded |

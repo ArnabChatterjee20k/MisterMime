@@ -1,22 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AgentStatus, SendInput } from "../../../lib/hub-client";
 import type { Envelope } from "../../../lib/messages";
-import {
-  broadcasts,
-  clock,
-  conversationWith,
-  EVERYONE,
-  INTENT_STYLE,
-  isAnswered,
-  robotStatus,
-  STATUS_COLOR,
-  statusText,
-  YOU,
-} from "../model";
+import { broadcasts, conversationWith, dayOf, EVERYONE, pendingNeeds, robotStatus, STATUS_COLOR, statusText } from "../model";
 import { epicHref, type View } from "../route";
-import { NoMessages } from "./ConnectionStatus";
 import { SendIcon } from "./Icons";
 import { Robot } from "./Robot";
+import { Thread } from "./Thread";
 
 type Props = {
   view: Extract<View, { kind: "agent" } | { kind: "everyone" }>;
@@ -35,31 +24,41 @@ export function Chat({ view, agents, epic, messages, motion, send, onRemove }: P
   const [removing, setRemoving] = useState<"idle" | "armed" | "busy">("idle");
   useEffect(() => setRemoving("idle"), [view]);
   const [error, setError] = useState("");
-  const thread = useRef<HTMLDivElement>(null);
+  // How many times you sent from the message box.
+  const [sent, setSent] = useState(0);
   const agent = view.kind === "agent" ? agents.find((a) => a.name === view.name) : undefined;
   const target = view.kind === "agent" ? view.name : EVERYONE;
-  const shown = view.kind === "agent" ? conversationWith(messages, view.name) : broadcasts(messages);
+  const shown = useMemo(() => (target === EVERYONE ? broadcasts(messages) : conversationWith(messages, target)), [messages, target]);
+  const waiting = useMemo(() => new Set(pendingNeeds(messages).map((need) => need.message.id)), [messages]);
   const online = agents.filter((a) => a.online);
-
-  // Keep the newest message in view.
-  useEffect(() => {
-    thread.current?.scrollTo({ top: thread.current.scrollHeight });
-  }, [shown.length, target]);
 
   useEffect(() => {
     setDraft("");
     setError("");
   }, [target]);
 
-  async function submit(body: string, extra: Partial<SendInput> = {}) {
-    if (!body.trim()) return;
-    try {
-      setError("");
-      await send({ to: extra.to ?? target, body: body.trim(), ...extra });
-      if (!extra.to) setDraft("");
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
-    }
+  const deliver = useCallback(
+    async (input: SendInput) => {
+      try {
+        setError("");
+        await send(input);
+        return true;
+      } catch (failure) {
+        setError(failure instanceof Error ? failure.message : String(failure));
+        return false;
+      }
+    },
+    [send],
+  );
+  const reply = useCallback(
+    async (message: Envelope, body: string) => void (await deliver({ to: message.from, thread: message.thread, intent: "report", body })),
+    [deliver],
+  );
+
+  async function submit() {
+    if (!draft.trim() || !(await deliver({ to: target, body: draft.trim() }))) return;
+    setDraft("");
+    setSent((count) => count + 1);
   }
 
   let hint = "Enter to send · Shift+Enter for a new line";
@@ -76,7 +75,7 @@ export function Chat({ view, agents, epic, messages, motion, send, onRemove }: P
             <div className="row-text" style={{ gap: 8 }}>
               <div className="chat-name">
                 <h1 className="chat-title">{view.name}</h1>
-                <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, color: "#c8c8ce", flexShrink: 0 }}>
+                <span className="chat-status">
                   <span className="dot" style={{ width: 7, height: 7, background: STATUS_COLOR[robotStatus(agent)] }} />
                   {agent ? statusText(agent) : "unknown"}
                 </span>
@@ -87,7 +86,7 @@ export function Chat({ view, agents, epic, messages, motion, send, onRemove }: P
                     Epic: {epic}
                   </a>
                 )}
-                <span>{agent?.presence?.meta.harness ?? "Claude Code"}</span>
+                <span className="harness">{agent?.presence?.meta.harness ?? "Claude Code"}</span>
                 {agent?.presence?.meta.cwd && <span>{agent.presence.meta.cwd}</span>}
               </div>
             </div>
@@ -130,25 +129,16 @@ export function Chat({ view, agents, epic, messages, motion, send, onRemove }: P
         )}
       </div>
 
-      <div className="thread" ref={thread}>
-        {shown.length === 0 && (
-          <div className="empty" style={{ fontSize: 13.5 }}>
-            <NoMessages>{view.kind === "agent" ? `No messages with ${view.name} yet.` : "Nothing sent to everyone yet."}</NoMessages>
-          </div>
-        )}
-        {shown.map((message) =>
-          message.from === YOU ? (
-            <div key={message.id} className="mine">
-              <div className="bubble">{message.body}</div>
-              <span className="mono-dim">
-                {clock(message.ts)} · {message.to === EVERYONE ? "to everyone" : `to ${message.to}`}
-              </span>
-            </div>
-          ) : (
-            <Theirs key={message.id} message={message} agents={agents} messages={messages} onReply={submit} />
-          ),
-        )}
-      </div>
+      <Thread
+        key={target}
+        messages={shown}
+        waiting={waiting}
+        agents={agents}
+        name={view.kind === "agent" ? view.name : undefined}
+        today={dayOf(Date.now())}
+        sent={sent}
+        onReply={reply}
+      />
 
       <div className="composer">
         <div className="composer-box">
@@ -158,7 +148,7 @@ export function Chat({ view, agents, epic, messages, motion, send, onRemove }: P
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey) {
                 event.preventDefault();
-                void submit(draft);
+                void submit();
               }
             }}
             placeholder={view.kind === "agent" ? `Message ${view.name}…` : "Message every agent…"}
@@ -169,7 +159,7 @@ export function Chat({ view, agents, epic, messages, motion, send, onRemove }: P
             type="button"
             className="send"
             aria-label="Send message"
-            onClick={() => void submit(draft)}
+            onClick={() => void submit()}
             style={{ background: draft.trim() ? "#ededf0" : "#24242a" }}
           >
             <SendIcon color={draft.trim() ? "#09090B" : "#6B6B73"} />
@@ -180,45 +170,5 @@ export function Chat({ view, agents, epic, messages, motion, send, onRemove }: P
         </div>
       </div>
     </>
-  );
-}
-
-type TheirsProps = {
-  message: Envelope;
-  agents: AgentStatus[];
-  messages: Envelope[];
-  onReply: (body: string, extra: Partial<SendInput>) => Promise<void>;
-};
-
-function Theirs({ message, agents, messages, onReply }: TheirsProps) {
-  const style = INTENT_STYLE[message.intent] ?? INTENT_STYLE.report;
-  const sender = agents.find((a) => a.name === message.from);
-  const decision = message.intent === "needs_decision" && message.to === YOU;
-  const open = decision && !isAnswered(messages, message);
-  const reply = (body: string) => onReply(body, { to: message.from, thread: message.thread, intent: "report" });
-  return (
-    <div className="theirs">
-      <Robot seed={message.from} size={32} status={robotStatus(sender)} motion={false} />
-      <div className="theirs-body">
-        <div className="meta-line">
-          <span style={{ fontWeight: 600 }}>{message.from}</span>
-          {message.to !== YOU && <span className="mono-dim">→ {message.to === EVERYONE ? "everyone" : message.to}</span>}
-          <span className="pill" style={{ background: style.bg, color: style.fg }}>{style.label}</span>
-          <span className="mono-dim">{clock(message.ts)}</span>
-        </div>
-        <div className={open ? "bubble decision" : "bubble"}>{message.body}</div>
-        {open && (
-          <div style={{ display: "flex", gap: 8 }}>
-            <button type="button" className="btn-light" onClick={() => void reply("Approved.")}>
-              Approve
-            </button>
-            <button type="button" className="btn-ghost" style={{ height: 34 }} onClick={() => void reply("Denied.")}>
-              Deny
-            </button>
-          </div>
-        )}
-        {decision && !open && <span className="resolved">Answered</span>}
-      </div>
-    </div>
   );
 }

@@ -11,6 +11,16 @@ export const START_COMMAND = "claude --dangerously-load-development-channels ser
 
 export const clock = (ts: string) => new Date(ts).toTimeString().slice(0, 5);
 
+export const dayOf = (time: string | number) => new Date(time).toDateString();
+
+// "12:00" today, "Jan 14, 12:00" on another day, with the year when that differs too.
+export function when(ts: string, today: string) {
+  if (dayOf(ts) === today) return clock(ts);
+  const date = new Date(ts);
+  const year = date.getFullYear() === new Date(today).getFullYear() ? undefined : "numeric";
+  return `${date.toLocaleDateString(undefined, { month: "short", day: "numeric", year })}, ${clock(ts)}`;
+}
+
 export function robotStatus(agent: AgentStatus | undefined): RobotStatus {
   if (!agent?.online) return "offline";
   const status = agent.presence?.status;
@@ -29,13 +39,14 @@ export const STATUS_COLOR: Record<RobotStatus, string> = {
   offline: "#63636b",
 };
 
+// What people read for each kind of message, the same everywhere. The keys are the bus's words.
 export const INTENT_STYLE: Record<Intent, { label: string; bg: string; fg: string }> = {
-  ask: { label: "ask", bg: "#1c1c22", fg: "#c8c8ce" },
-  delegate: { label: "delegate", bg: "#1b2040", fg: "#a9b4ff" },
-  report: { label: "report", bg: "#1c1c22", fg: "#c8c8ce" },
-  done: { label: "done", bg: "#10261a", fg: "#6ee7a0" },
-  needs_decision: { label: "needs decision", bg: "#2a1e0b", fg: "#f5b544" },
-  blocked: { label: "blocked", bg: "#2a1111", fg: "#f87171" },
+  ask: { label: "Question", bg: "#1b2040", fg: "#a9b4ff" },
+  delegate: { label: "Task", bg: "#1c1c22", fg: "#c8c8ce" },
+  report: { label: "Update", bg: "#1c1c22", fg: "#a1a1aa" },
+  done: { label: "Result", bg: "#10261a", fg: "#6ee7a0" },
+  needs_decision: { label: "Decision", bg: "#2a1e0b", fg: "#f5b544" },
+  blocked: { label: "Blocked", bg: "#331414", fg: "#f98b8b" },
 };
 
 export type Need = { message: Envelope; kind: "decision" | "question" };
