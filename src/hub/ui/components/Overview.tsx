@@ -42,7 +42,7 @@ export function Overview({ status, team, agents, messages, presence, queue, unre
       return (
         <div className="scroll">
           <h1 className="title">Overview</h1>
-          <Waiting status={status} />
+          <Waiting />
         </div>
       );
     }
@@ -62,7 +62,7 @@ export function Overview({ status, team, agents, messages, presence, queue, unre
   }
 
   const running = team.epics.filter((epic) => epic.running);
-  const finished = team.epics.filter((epic) => !epic.running);
+  const offlineEpics = team.epics.filter((epic) => !epic.running);
   const online = agents.filter((agent) => agent.online).length;
   const cards = (epics: Epic[]) => (
     <div className="epic-cards">
@@ -102,10 +102,10 @@ export function Overview({ status, team, agents, messages, presence, queue, unre
       <section aria-labelledby="epics-title">
         <h2 id="epics-title">Epics</h2>
         {running.length > 0 ? cards(running) : <p className="quiet">No epic is running.</p>}
-        {finished.length > 0 && (
+        {offlineEpics.length > 0 && (
           <details className="fold">
-            <summary>Finished epics · {finished.length}</summary>
-            {cards(finished)}
+            <summary>Offline epics · {offlineEpics.length}</summary>
+            {cards(offlineEpics)}
           </details>
         )}
       </section>

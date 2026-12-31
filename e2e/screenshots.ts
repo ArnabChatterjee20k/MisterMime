@@ -1,5 +1,6 @@
 import { join } from "node:path";
-import { expect, freezeAt, open, test } from "./dashboard";
+import { GRACE_MS } from "../src/hub/ui/live";
+import { expect, freezeAt, NOW, open, test } from "./dashboard";
 
 // Pictures of the main scenarios, for comparing the design before and after a change:
 //   bun run screenshots                    into screenshots/
@@ -13,7 +14,7 @@ const SHOTS: [name: string, scenario: string, at?: string][] = [
   ["one-epic", "epic"],
   ["many-epics", "epics"],
   ["many-agents", "many"],
-  ["finished-epic", "many", "epic/meadow"],
+  ["offline-epic", "many", "epic/meadow"],
   ["epic", "needs", "epic/atlas"],
   ["large-epic", "epics", "epic/harbor"],
   ["everyone", "epic", "everyone"],
@@ -22,9 +23,13 @@ const SHOTS: [name: string, scenario: string, at?: string][] = [
   ["old-needs", "old-needs"],
   ["decision", "needs", "agent/atlas-coordinator"],
   ["long-messages", "long", "agent/atlas-tiles"],
+  ["progress", "progress", "agent/atlas-tiles"],
+  ["epic-progress", "progress", "epic/atlas"],
   ["long-history", "history", "agent/atlas-tiles"],
   ["slow", "slow"],
+  ["slow-conversation", "slow", "agent/atlas-tiles"],
   ["errors", "errors"],
+  ["errors-conversation", "errors", "agent/atlas-tiles"],
   ["disconnected", "disconnected"],
   ["signed-out", "signed-out"],
   ["not-owner", "not-owner"],
@@ -35,8 +40,12 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     test.use({ viewport, contextOptions: { reducedMotion: "reduce" } });
     for (const [name, scenario, at] of SHOTS) {
       test(name, async ({ page }) => {
-        if (scenario === "slow") await page.clock.install();
+        // These depend on how much time has passed.
+        const timed = ["slow", "disconnected"].includes(scenario);
+        if (timed) await page.clock.install({ time: NOW });
         await open(page, scenario, at);
+        // Long enough for a lost connection to be shown.
+        if (scenario === "disconnected") await page.clock.runFor(GRACE_MS + 1000);
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         await page.evaluate(() => document.fonts.ready);
         await freezeAt(page, 0);

@@ -1,4 +1,4 @@
-/* Conversations: Chat.tsx and EpicMessages.tsx */
+/* Conversations: Chat.tsx, Thread.tsx, EpicMessages.tsx, Message.tsx and Markdown.tsx */
 .remove-button { flex-shrink: 0; margin-left: auto; min-width: 132px; height: 36px; padding: 0 14px; border: 1px solid #26262c; border-radius: 10px; background: var(--card); color: #c8c8ce; font: inherit; font-size: 13px; cursor: pointer; }
 .remove-button:hover, .remove-button[data-armed] { border-color: #c8483f; color: #f2948a; }
 .remove-button[data-armed] { background: #2a1513; }
@@ -9,17 +9,74 @@
 .chips > * { overflow-wrap: anywhere; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--line2); background: var(--card); }
 .bigstack { display: flex; padding-left: 12px; }
 .bigstack > div { margin-left: -12px; width: 46px; height: 46px; border-radius: 50%; border: 2px solid var(--bg); background: var(--card); display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.thread { flex: 1; min-height: 0; overflow-y: auto; padding: 24px 28px; display: flex; flex-direction: column; gap: 16px; }
-.theirs { align-self: flex-start; max-width: 640px; display: flex; gap: 10px; }
-.theirs-body { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.meta-line { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.pill { padding: 2px 7px; border-radius: 6px; font-family: var(--mono); font-size: 11px; }
-.bubble { padding: 12px 14px; border-radius: 4px 16px 16px 16px; border: 1px solid var(--line2); background: var(--raise); font-size: 14.5px; line-height: 1.55; color: #e4e4e7; white-space: pre-wrap; overflow-wrap: anywhere; }
-.bubble.decision { border-color: #5a4318; }
-.mine { align-self: flex-end; max-width: 560px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-.mine .bubble { border: 0; border-radius: 16px 4px 16px 16px; background: var(--text); color: var(--bg); }
-.mono-dim { font-family: var(--mono); font-size: 11.5px; color: var(--dim); }
+.chat-status { display: flex; align-items: center; gap: 6px; flex-shrink: 0; font-size: 12.5px; color: #c8c8ce; }
+.thread-area { position: relative; flex: 1; min-height: 0; display: flex; }
+.thread { flex: 1; min-width: 0; overflow-y: auto; padding: 24px 28px; display: flex; flex-direction: column; }
+.thread:focus-visible { outline-offset: -2px; }
+.thread ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 16px; }
+
+/* The way to new messages while you read older ones */
+.jump { position: absolute; z-index: 1; left: 0; right: 0; bottom: 14px; display: flex; justify-content: center; pointer-events: none; }
+.jump button { min-height: 36px; padding: 0 16px; border: 1px solid var(--line3); border-radius: 999px; background: var(--text); color: var(--bg); font-size: 13px; font-weight: 500; box-shadow: 0 6px 20px #000a; cursor: pointer; pointer-events: auto; }
+.jump-up { position: sticky; top: 12px; bottom: auto; height: 0; }
+
+/* A message. Decisions, blockers and results are in their colour; updates are plain text. */
+.message { display: flex; gap: 10px; }
+.message > svg { flex-shrink: 0; }
+.message-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.message-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 0; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.message-meta a, .message-meta b { font-weight: 600; color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
+.message-meta .message-to :is(a, b) { font-weight: 500; color: var(--text2); }
+.message-meta a:hover { text-decoration: underline; }
+.message-meta time { font-size: 12px; }
+.kind { padding: 2px 8px; border-radius: 6px; background: var(--kind-bg); color: var(--kind); font-size: 12px; font-weight: 600; }
+.message[data-kind="report"] .kind { padding: 0; background: none; font-weight: 400; }
+.message-body { max-width: 100%; font-size: 14.5px; line-height: 1.55; color: #e4e4e7; }
+.message[data-kind="report"] .message-body { color: var(--text2); }
+.message:is([data-kind="done"], [data-kind="needs_decision"], [data-kind="blocked"], [data-waiting]) .message-body { width: 100%; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--kind) 35%, transparent); border-left: 3px solid var(--kind); border-radius: 6px 12px 12px 6px; background: color-mix(in srgb, var(--kind-bg) 60%, var(--bg)); }
+.message-actions { display: flex; gap: 8px; }
 .resolved { font-size: 12.5px; color: #6ee7a0; }
+.text-button { margin-top: 6px; padding: 4px 0; border: 0; background: none; color: var(--accent); font-size: 13px; font-weight: 500; cursor: pointer; }
+.text-button:hover { text-decoration: underline; }
+.thread .message { max-width: 720px; }
+.thread .message[data-kind="mine"] { max-width: 560px; margin-left: auto; width: fit-content; }
+.thread .message[data-kind="mine"] .message-main { flex-direction: column-reverse; align-items: flex-end; }
+.thread .message[data-kind="mine"] .message-body { padding: 10px 14px; border: 1px solid #2c3360; border-radius: 14px 14px 4px 14px; background: #1a1e38; }
+
+/* A run of updates, as one line that opens */
+.updates > button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 9px; background: none; font-size: 13px; color: var(--muted); text-align: left; cursor: pointer; }
+.updates > button:hover { background: var(--hover); color: var(--text); }
+.updates > button > span { overflow-wrap: anywhere; }
+.updates time { flex-shrink: 0; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.chevron { flex-shrink: 0; width: 7px; height: 7px; margin: 0 4px 0 2px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+[aria-expanded="true"] > .chevron { transform: rotate(45deg); }
+.thread .updates { max-width: 720px; }
+.updates > ol { margin: 8px 0 0 13px; padding: 4px 0 4px 16px; border-left: 1px solid var(--line3); }
+
+/* Markdown in a message */
+.md { overflow-wrap: anywhere; }
+.md :where(p, pre, blockquote) { margin: 0; }
+.md > * + *, .md li > * + *, .md blockquote > * + * { margin-top: 10px; }
+.md > :first-child { margin-top: 0; }
+.md p { white-space: pre-wrap; }
+.md .md-heading { font-weight: 600; color: var(--text); }
+.md code { padding: 1px 5px; border-radius: 5px; background: #ffffff12; font-family: var(--mono); font-size: 0.88em; }
+.md pre { overflow-x: auto; padding: 12px 14px; border: 1px solid var(--line2); border-radius: 10px; background: #0c0c0f; overflow-wrap: normal; }
+.md pre code { padding: 0; background: none; font-size: 12.5px; line-height: 1.6; white-space: pre; }
+.md .md-language { display: block; margin-bottom: 4px; font-family: var(--mono); font-size: 11.5px; color: var(--dim); }
+.md .md-table { overflow-x: auto; }
+.md table { border-collapse: collapse; font-size: 13.5px; overflow-wrap: normal; }
+.md :is(th, td) { padding: 6px 12px; border: 1px solid var(--line3); text-align: left; vertical-align: top; }
+.md th { font-weight: 600; background: #ffffff08; }
+.thread .md :is(ul, ol), .md :is(ul, ol) { display: block; margin: 0; padding-left: 22px; }
+.md ul { list-style: disc; }
+.thread .md ol, .md ol { list-style: decimal; }
+.md li { padding: 0; border: 0; }
+.md li + li { margin-top: 4px; }
+.md > * + :is(ul, ol) { margin-top: 10px; }
+.md blockquote { padding-left: 12px; border-left: 2px solid var(--faint); color: var(--muted); }
+.md a { color: var(--accent); text-underline-offset: 2px; }
+
 .composer { flex-shrink: 0; padding: 14px 28px 18px; border-top: 1px solid var(--line); }
 .composer-box { display: flex; align-items: flex-end; gap: 10px; padding: 10px 10px 10px 16px; border: 1px solid #26262c; border-radius: 16px; background: #0c0c0f; }
 .composer textarea { flex: 1; min-width: 0; height: 48px; resize: none; padding: 4px 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: 15px; line-height: 1.5; }
@@ -27,20 +84,28 @@
 .hint { height: 18px; margin-top: 8px; font-size: 12.5px; color: var(--dim); }
 
 /* An epic's messages */
-.epic-messages ol { list-style: none; margin: 0 0 12px; padding: 0; border: 1px solid var(--line2); border-radius: 14px; background: var(--card); }
-.epic-messages ol:empty { display: none; }
-.epic-messages li { padding: 14px 16px; }
-.epic-messages li + li { border-top: 1px solid var(--line); }
-.epic-message-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 6px; font-size: 13px; color: var(--dim); }
-.epic-message-meta a { font-weight: 600; color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
-.epic-message-meta a:hover { text-decoration: underline; }
-.epic-message-meta time { margin-left: auto; font-size: 12px; }
-.epic-message-body { margin: 0; max-height: 12em; overflow-y: auto; font-size: 14px; line-height: 1.5; color: var(--text2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.epic-messages h2:focus { outline: 0; }
+.epic-messages h2 { scroll-margin-top: 80px; }
+.message-list { list-style: none; margin: 0 0 12px; padding: 0; border: 1px solid var(--line2); border-radius: 14px; background: var(--card); }
+.message-list:empty { display: none; }
+.message-list > li { padding: 14px 16px; }
+.message-list > li:has(> .updates) { padding: 6px; }
+.message-list > li + li { border-top: 1px solid var(--line); }
+.message-list .updates > ol { list-style: none; margin: 4px 10px 8px 13px; display: flex; flex-direction: column; gap: 14px; }
+.message-list .message-meta { width: 100%; }
+.message-list .message-meta time { margin-left: auto; }
+.message-list .message-body { max-width: min(860px, 100%); }
 
 @media (max-width: 760px) {
-  .chat-head { flex-wrap: wrap; gap: 12px; padding: 14px 16px; }
-  .chat-head .row-text { flex: 1 1 0; }
-  .remove-button { margin-left: 0; min-width: 0; }
+  .chat-head { min-height: 0; gap: 10px; padding: 8px 16px; }
+  .chat-head > svg { width: 40px; height: 40px; }
+  .chat-head .row-text { flex: 1 1 0; min-width: 0; gap: 2px !important; }
+  .chat-name { gap: 0 10px; }
+  .chat-title { font-size: 16px; }
+  .chips { flex-wrap: nowrap; font-size: 11px; }
+  .chips > * { min-width: 0; padding: 0; border: 0; background: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chips .harness { display: none; }
+  .remove-button { margin-left: 0; min-width: 0; padding: 0 12px; }
   .thread { padding: 16px; }
   .composer { padding: 10px 16px 12px; }
   .hint { height: auto; white-space: normal; }

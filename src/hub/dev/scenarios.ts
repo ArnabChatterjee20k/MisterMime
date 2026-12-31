@@ -14,6 +14,8 @@ export type Scenario = {
   account?: Account | null;
   // How long each request to the hub takes, in milliseconds.
   latency?: number;
+  // How much longer the live connection takes to open, in milliseconds.
+  connecting?: number;
   failing?: boolean;
   connected?: boolean;
 };
@@ -163,6 +165,27 @@ function longMessages(now: number): Bus {
   };
 }
 
+// A day of work in one epic: many progress reports around the few messages that matter.
+function progressReports(now: number): Bus {
+  const updates = (from: string, to: string, startedAgo: number, steps: string[]) =>
+    steps.map((step, index): Line => [startedAgo - index * 6, from, to, step]);
+  return {
+    agents: epic(now, "atlas", ATLAS),
+    messages: conversation(now, [
+      [1500, "you", "atlas-tiles", "Please make the first paint of the map faster.", { intent: "delegate" }],
+      [1495, "atlas-tiles", "you", "Started. I'll measure it first."],
+      ...updates("atlas-tiles", "you", 1480, ["Measured: 4.1 s.", "The page asks for every tile at once.", "Loading only the tiles in view.", "Tests pass."]),
+      [1400, "atlas-tiles", "you", "First paint went from **4.1 s to 1.9 s**.\n\n- only the tiles in view load first\n- neighbours load after them", { intent: "done" }],
+      ...updates("atlas-search", "atlas-coordinator", 300, ["Reading the old search code.", "Index built.", "Results are ranked."]),
+      ...updates("atlas-tiles", "atlas-coordinator", 220, ["Trying a memory cache.", "Memory cache works.", "Trying a disk cache.", "Disk cache works.", "Compared both."]),
+      [180, "atlas-tiles", "you", "May I keep tiles in memory only?\n\n| cache | second visit |\n|---|---|\n| memory | 0.3 s |\n| disk | 0.8 s |", { intent: "needs_decision", thread: "cache" }],
+      ...updates("atlas-tiles", "atlas-coordinator", 170, ["Cleaning up while I wait.", "Removed the old `loadAll()`.", "Docs are updated."]),
+      [90, "atlas-tiles", "you", "I can't run the browser tests: the sample map server is down.", { intent: "blocked", thread: "server" }],
+      ...updates("atlas-tiles", "atlas-coordinator", 60, ["Unit tests pass.", "Checked it on a phone.", "Pushed the branch."]),
+    ]),
+  };
+}
+
 // More than the real hub returns at once (50): a page that stays open keeps collecting messages.
 function longHistory(now: number): Bus {
   const workers = ATLAS.map((task) => `atlas-${task}`);
@@ -223,14 +246,16 @@ export const SCENARIOS: Record<string, Scenario> = {
   epic: { about: "one epic: a coordinator and three workers", bus: oneEpic },
   epics: { about: "three epics, one with 28 workers, and two agents outside them", bus: severalEpics },
   offline: { about: "one epic with two workers offline, one with nobody online, and two offline agents outside them", bus: someOffline },
-  many: { about: "over 100 agents: four finished epics, two running ones, and two agents outside them", bus: manyAgents },
+  many: { about: "over 100 agents: four epics that are offline, two running ones, and two agents outside them", bus: manyAgents },
   needs: { about: "a decision, a blocked worker and a question wait for you; one decision is answered", bus: needsYou },
   "old-needs": { about: "requests from today and from weeks ago, in a running epic, two with nobody online, and from a removed agent", bus: oldRequests },
   long: { about: "long messages, code, a long link and a long agent name", bus: longMessages },
+  progress: { about: "a day of progress reports around a result, a decision and a blocker", bus: progressReports },
   history: { about: "400 messages", bus: longHistory },
   slow: { about: "each request takes 3 seconds", bus: oneEpic, latency: 3000 },
+  connecting: { about: "the live connection opens 3 seconds after the page has loaded", bus: oneEpic, connecting: 3000 },
   errors: { about: "every request to the hub fails", bus: oneEpic, failing: true },
-  disconnected: { about: "no live connection: nothing arrives until you reload", bus: oneEpic, connected: false },
+  disconnected: { about: "no live connection: the page says so and keeps trying", bus: oneEpic, connected: false },
   "signed-out": { about: 'the sign-in screen; any password works, except "wrong"', bus: oneEpic, account: null },
   "not-owner": { about: "signed in without access", bus: oneEpic, account: { email: "guest@example.com", owner: false } },
 };

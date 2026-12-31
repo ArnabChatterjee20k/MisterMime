@@ -1,42 +1,59 @@
-import { useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Envelope } from "../../../lib/messages";
-import { ago } from "../epics";
-import { EVERYONE, INTENT_STYLE, YOU } from "../model";
-import { agentHref } from "../route";
+import { dayOf, pendingNeeds, pluralize } from "../model";
+import { NoMessages } from "./ConnectionStatus";
+import { MessageRows, useRows } from "./Message";
 
 const PAGE = 20;
-
-const Name = ({ name }: { name: string }) =>
-  name === YOU ? <>you</> : name === EVERYONE ? <>everyone</> : <a href={agentHref(name)}>{name}</a>;
 
 // What an epic's agents said to each other and to you, newest first. Read-only: answers go in an
 // agent's own conversation, one click away on its name.
 export function EpicMessages({ messages, now }: { messages: Envelope[]; now: number }) {
-  const [shown, setShown] = useState(PAGE);
-  const newest = messages.slice(-shown).reverse();
+  const [pages, setPages] = useState(1);
+  const list = useRef<HTMLOListElement>(null);
+  const newest = messages.at(-1)?.id;
+  // The newest message in the list. New ones go on top, which would push down what you read further on,
+  // so then they wait behind a button.
+  const [top, setTop] = useState(newest);
+  useLayoutEffect(() => {
+    if (list.current!.getBoundingClientRect().top >= 0) setTop(newest);
+  }, [newest]);
+  const end = messages.findIndex((message) => message.id === top) + 1 || messages.length;
+  const held = messages.length - end;
+
+  const waiting = useMemo(() => new Set(pendingNeeds(messages).map((need) => need.message.id)), [messages]);
+  const rows = useRows(messages.slice(0, end), waiting);
+  const shown = pages * PAGE;
   return (
     <section className="epic-messages" aria-labelledby="epic-messages-title">
-      <h2 id="epic-messages-title">Messages</h2>
-      {messages.length === 0 && <p className="quiet">No messages in this epic yet.</p>}
-      <ol>
-        {newest.map((message) => {
-          const style = INTENT_STYLE[message.intent] ?? INTENT_STYLE.report;
-          return (
-            <li key={message.id}>
-              <p className="epic-message-meta">
-                <Name name={message.from} />
-                <span>to</span>
-                <Name name={message.to} />
-                <span className="pill" style={{ background: style.bg, color: style.fg }}>{style.label}</span>
-                <time dateTime={message.ts}>{ago(message.ts, now)}</time>
-              </p>
-              <p className="epic-message-body">{message.body}</p>
-            </li>
-          );
-        })}
+      <h2 id="epic-messages-title" tabIndex={-1}>
+        Messages
+      </h2>
+      {messages.length === 0 && (
+        <p className="quiet">
+          <NoMessages>No messages in this epic yet.</NoMessages>
+        </p>
+      )}
+      {held > 0 && (
+        <div className="jump jump-up">
+          <button
+            type="button"
+            onClick={() => {
+              setTop(newest);
+              const title = document.getElementById("epic-messages-title");
+              title?.scrollIntoView();
+              title?.focus({ preventScroll: true });
+            }}
+          >
+            ↑ {pluralize(held, "new message")}
+          </button>
+        </div>
+      )}
+      <ol ref={list} className="message-list">
+        <MessageRows rows={rows.slice(-shown)} waiting={waiting} today={dayOf(now)} newestFirst />
       </ol>
-      {messages.length > shown && (
-        <button type="button" className="btn-ghost" onClick={() => setShown(shown + PAGE)}>
+      {rows.length > shown && (
+        <button type="button" className="btn-ghost" onClick={() => setPages(pages + 1)}>
           Show older messages
         </button>
       )}
