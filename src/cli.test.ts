@@ -94,6 +94,22 @@ test("mime epic stop closes the terminal, and starting again resumes the saved b
   expect(state("waf")).toMatchObject({ repo, board: "https://github.com/orgs/acme/projects/8", workers: { w1: { agent: "waf-w1" } } });
 });
 
+test("--max-workers is saved, can change on an open epic, and survives a restart with the rest of the state", () => {
+  expect(mime("epic", "--name", "waf", "--max-workers", "5", "--detach").out).toContain("may now run 5 workers");
+  const saved = state("waf");
+  expect(saved.maxWorkers).toBe(5);
+  saved.closed = [{ name: "w0", agent: "waf-w0", startedAt: "2026-12-17T00:00:00.000Z", closedAt: "2026-12-17T01:00:00.000Z" }];
+  writeFileSync(join(env.HOME!, ".mime", "epics", "waf.json"), JSON.stringify(saved));
+
+  expect(mime("epic", "stop", "waf").code).toBe(0);
+  expect(mime("epic", "--name", "waf", "--detach").code).toBe(0);
+  expect(state("waf")).toMatchObject({ maxWorkers: 5, closed: [{ name: "w0" }] });
+  expect(state("waf").coordinatorSessions.length).toBe(saved.coordinatorSessions.length + 1);
+
+  expect(mime("epic", "--name", "waf", "--max-workers", "0", "--detach").code).toBe(1);
+  expect(state("waf").maxWorkers).toBe(5);
+});
+
 test("--delivery channel is passed to the sessions an epic starts", async () => {
   expect(mime("epic", "--name", "chan", "--delivery", "channel", "--detach").code).toBe(0);
   expect(await launched("chan-coordinator")).toContain("MIME_DELIVERY=channel");

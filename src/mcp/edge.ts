@@ -9,13 +9,14 @@
 // coordinator gets tools to open, list, focus and close worker tabs. Where Claude Code channels are off
 // (MIME_DELIVERY=tmux), messages are typed into the session's own tmux pane instead.
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { JWT_REFRESH_MS, toAgentName } from "../lib/agents";
 import { resolve } from "node:path";
-import { agentFor, assertEpicName, assertTabName, COORDINATOR_TAB, leadName, placeholderName, readEpic, renameEpicState, sessionLaunch, SKILL, updateEpic, writeBrief, writeEpic, writeMainAgent } from "../lib/epics";
+import { agentFor, assertEpicName, assertTabName, COORDINATOR_TAB, leadName, MAX_WORKERS, placeholderName, readEpic, renameEpicState, retireWorker, sessionLaunch, SKILL, updateEpic, writeBrief, writeEpic, writeMainAgent } from "../lib/epics";
 import { closeTab, epicRunning, focusTab, listEpics, listTabs, openEpic, openTab, paneIsAsking, renameEpicSession, typeInto } from "../lib/terminal";
 import { agentClients, type WebSdk } from "../lib/appwrite";
 import { HubClient } from "../lib/hub-client";
@@ -309,13 +310,14 @@ const COORDINATOR_TOOLS = [
   { name: "name_epic", description: "Rename this epic (terminal, state, your agent name). Only before the first worker.", inputSchema: named },
   {
     name: "spawn_worker",
-    description: "Start a worker in its own tab and git worktree, on an issue or a task prompt.",
+    description: "Start a worker in its own tab and git worktree, on an issue, a task prompt or both. Refused at the epic's worker limit.",
     inputSchema: {
       type: "object" as const,
       properties: {
         name: { type: "string", description: "Tab name, e.g. the issue number" },
-        issue: { type: "string", description: "Issue URL; runs the epic-worker skill on it" },
-        prompt: { type: "string", description: "Task brief, for work with no issue" },
+        issue: { type: "string", description: "Issue URL" },
+        prompt: { type: "string", description: "Task brief: the task itself, or what the issue doesn't say" },
+        model: { type: "string", description: "Model alias or name, e.g. sonnet for a simple task; default: the human's" },
         worktree: { type: "boolean", description: "Default true" },
         cwd: { type: "string", description: "Repo to work in; default: the epic's" },
       },
@@ -324,8 +326,11 @@ const COORDINATOR_TOOLS = [
   },
   { name: "workers", description: "This epic's tabs: worker, agent, issue, running or exited.", inputSchema: empty },
   { name: "focus_worker", description: "Bring a worker's tab to the front.", inputSchema: named },
-  { name: "close_worker", description: "Close a worker's tab, ending its session (after its PR merges).", inputSchema: named },
+  { name: "close_worker", description: "Close a worker's tab, ending its session (once its task is done).", inputSchema: named },
 ];
+
+// Never starts with "-", so it can't be read as another flag.
+const MODEL = /^[a-z0-9][\w.:\/\[\]-]*$/i;
 
 const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
 
@@ -343,9 +348,10 @@ function startEpic(args: Record<string, unknown>) {
   // reports to the human, in the coordinator's tab and on the dashboard.
   const startedBy = IS_MAIN ? (member?.name ?? wantedName) : undefined;
   const delivery = "tmux";
-  writeEpic({ epic, repo, named: given !== undefined, board, lead: startedBy, delivery, createdAt: new Date().toISOString(), workers: {} });
+  const sessionId = randomUUID();
+  writeEpic({ epic, repo, named: given !== undefined, board, lead: startedBy, delivery, createdAt: new Date().toISOString(), workers: {}, coordinatorSessions: [sessionId] });
   const file = writeBrief(epic, board ? `${brief}\n\nBoard: ${board}` : brief);
-  openEpic(epic, sessionLaunch({ epic, tab: COORDINATOR_TAB, role: "coordinator", cwd: repo, delivery, prompt: `${SKILL.coordinator} ${file}`, lead: startedBy }));
+  openEpic(epic, sessionLaunch({ epic, tab: COORDINATOR_TAB, role: "coordinator", cwd: repo, delivery, prompt: `${SKILL.coordinator} ${file}`, lead: startedBy, sessionId }));
   const reports = startedBy ? "reports to you" : `reports to the human: in its tab and on the dashboard`;
   return `Started epic "${epic}" in ${repo}. Its coordinator "${coordinator}" ${reports}. To watch it: tmux attach -t mime-${epic}`;
 }
@@ -365,14 +371,25 @@ function spawnWorker(args: Record<string, unknown>) {
   assertTabName(name);
   const state = readEpic(epic);
   if (!state) throw new Error(`No saved state for epic "${epic}". Was it started with mime epic?`);
-  const issue = typeof args.issue === "string" && args.issue.trim() ? args.issue.trim() : undefined;
-  const prompt = typeof args.prompt === "string" && args.prompt.trim() ? args.prompt.trim() : `${SKILL.worker} ${issue ?? ""}`.trim();
+  const running = listTabs(epic).filter((tab) => tab.name !== COORDINATOR_TAB && !tab.dead).map((tab) => tab.name);
+  const limit = state.maxWorkers ?? MAX_WORKERS;
+  if (running.length >= limit) {
+    throw new Error(`Epic "${epic}" already runs ${running.length} workers, and its limit is ${limit}: ${running.join(", ")}. Close one that is done first.`);
+  }
+  const issue = text(args.issue);
+  const model = text(args.model);
+  if (model && !MODEL.test(model)) throw new Error(`Invalid model "${model}".`);
+  // Always through the skill, so its rules load whatever the coordinator writes.
+  const prompt = `${SKILL.worker} ${[issue, text(args.prompt)].filter(Boolean).join("\n\n")}`.trim();
   const worktree = args.worktree === false ? undefined : agentFor(epic, name);
   const cwd = typeof args.cwd === "string" && args.cwd.trim() ? args.cwd.trim() : state.repo;
-  openTab(epic, sessionLaunch({ epic, tab: name, role: "worker", cwd, delivery: state.delivery, prompt, worktree }));
+  const sessionId = randomUUID();
+  openTab(epic, sessionLaunch({ epic, tab: name, role: "worker", cwd, delivery: state.delivery, prompt, worktree, model, sessionId }));
   const agent = agentFor(epic, name);
   updateEpic(epic, (saved) => {
-    saved.workers[name] = { agent, issue, worktree, startedAt: new Date().toISOString() };
+    // A worker that had this name but lost its tab outside mime.
+    retireWorker(saved, name);
+    saved.workers[name] = { agent, issue, worktree, model, sessionId, startedAt: new Date().toISOString() };
   });
   return `Started "${agent}" in tab "${name}"${worktree ? ` with worktree "${worktree}"` : ""}. It joins the bus as "${agent}" once Claude Code is up, and reports to you there.`;
 }
@@ -415,9 +432,7 @@ function closeWorker(args: Record<string, unknown>) {
   const name = String(args.name ?? "");
   if (name === COORDINATOR_TAB) throw new Error("The coordinator's own tab cannot be closed this way. The human closes the epic with: mime epic stop " + epic);
   if (listTabs(epic).some((tab) => tab.name === name)) closeTab(epic, name);
-  updateEpic(epic, (saved) => {
-    delete saved.workers[name];
-  });
+  updateEpic(epic, (saved) => retireWorker(saved, name));
   return `Closed "${name}".`;
 }
 

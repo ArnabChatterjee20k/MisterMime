@@ -1,9 +1,10 @@
 #!/usr/bin/env bun
+import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { deploy } from "./deploy";
 import { existsSync } from "node:fs";
 import { toAgentName } from "./lib/agents";
-import { assertEpicName, briefFor, COORDINATOR_TAB, type Delivery, type Epic, MAIN, mainLaunch, placeholderName, readEpic, sessionLaunch, SKILL, writeEpic } from "./lib/epics";
+import { assertEpicName, briefFor, COORDINATOR_TAB, type Delivery, type Epic, MAIN, mainLaunch, placeholderName, readEpic, sessionLaunch, SKILL, updateEpic, writeEpic } from "./lib/epics";
 import { addOwner, listOwners, removeOwner } from "./lib/agents";
 import { serverClient } from "./lib/appwrite";
 import { hubConfig, readConfig, registerMcp, runClaude, SERVER } from "./lib/config";
@@ -11,6 +12,7 @@ import { loadDeployEnv, useEnvFile } from "./lib/env";
 import { HubClient } from "./lib/hub-client";
 import { INTENTS, type Intent } from "./lib/messages";
 import { attachEpic, closeEpic, epicRunning, listEpics, openEpic } from "./lib/terminal";
+import { usageReport } from "./lib/usage";
 
 const EDGE = resolve(import.meta.dir, "mcp/edge.ts");
 const START_COMMAND = `claude --dangerously-load-development-channels server:${SERVER}`;
@@ -32,11 +34,13 @@ const USAGE = `mime: talk to the MisterMime hub
   mime main [--name <agent>] [--detach]
                                   open the main agent here, in its own tmux session: discuss with it, and it
                                   hands what you decide to epic coordinators
-  mime epic [--name <name>] [--board <url>] [--delivery tmux|channel] [--detach]
+  mime epic [--name <name>] [--board <url>] [--delivery tmux|channel] [--max-workers <n>] [--detach]
                                   open an epic's terminal (tmux) here, with its coordinator, or go back to it.
-                                  Without --name the coordinator names the epic once it knows the work
+                                  Without --name the coordinator names the epic once it knows the work.
+                                  --max-workers sets how many workers may run at once (default 3)
   mime epic list                  open epics
   mime epic stop <name>           close the epic's terminal and every session in it
+  mime usage <epic>               what the epic's sessions on this machine used: cost, context size, reloads
 
 Then start any session with:  ${START_COMMAND}`;
 
@@ -202,7 +206,10 @@ try {
       const board = takeFlag("board");
       const given = takeFlag("name");
       const delivery = takeFlag("delivery");
+      const maxFlag = takeFlag("max-workers");
+      const maxWorkers = maxFlag === undefined ? undefined : Number(maxFlag);
       const detach = takeSwitch("detach");
+      if (maxWorkers !== undefined && !(Number.isInteger(maxWorkers) && maxWorkers > 0)) throw new Error("--max-workers must be a whole number above 0");
       if (delivery && delivery !== "tmux" && delivery !== "channel") throw new Error("--delivery must be tmux or channel");
       const [action, target] = args;
       if (action === "list") {
@@ -227,8 +234,10 @@ try {
         checkClaudeVersion();
         hubConfig();
         const saved = readEpic(name);
+        const sessionId = randomUUID();
         // The epic works in the folder it is opened from; a resumed one keeps the folder it started in.
         const state: Epic = {
+          ...saved,
           epic: name,
           repo: saved?.repo ?? process.cwd(),
           named: given !== undefined,
@@ -237,16 +246,31 @@ try {
           delivery: (delivery as Delivery | undefined) ?? saved?.delivery ?? "tmux",
           createdAt: saved?.createdAt ?? new Date().toISOString(),
           workers: saved?.workers ?? {},
+          coordinatorSessions: [...(saved?.coordinatorSessions ?? []), sessionId],
+          maxWorkers: maxWorkers ?? saved?.maxWorkers,
         };
         writeEpic(state);
         // A resumed epic that main started gets its brief again, and still reports to main.
         const brief = existsSync(briefFor(name)) ? briefFor(name) : undefined;
         const prompt = `${SKILL.coordinator} ${board ?? brief ?? state.board ?? ""}`.trim();
-        openEpic(name, sessionLaunch({ epic: name, tab: COORDINATOR_TAB, role: "coordinator", cwd: state.repo, delivery: state.delivery, prompt, lead: state.lead }));
+        openEpic(name, sessionLaunch({ epic: name, tab: COORDINATOR_TAB, role: "coordinator", cwd: state.repo, delivery: state.delivery, prompt, lead: state.lead, sessionId }));
         console.log(`Opened epic "${name}" in ${state.repo} with its coordinator${saved ? " (resumed from saved state)" : ""}.`);
+      } else if (maxWorkers !== undefined) {
+        updateEpic(name, (state) => {
+          state.maxWorkers = maxWorkers;
+        });
+        console.log(`Epic "${name}" may now run ${maxWorkers} workers at once.`);
       }
       if (detach) console.log(`Attach with: tmux attach -t mime-${name}   (iTerm2 native tabs: tmux -CC attach -t mime-${name})`);
       else attachEpic(name);
+      break;
+    }
+    case "usage": {
+      const [name] = args;
+      if (!name) throw new Error("Usage: mime usage <epic>");
+      const state = readEpic(name);
+      if (!state) throw new Error(`No saved state for epic "${name}".`);
+      console.log(usageReport(state));
       break;
     }
     default:

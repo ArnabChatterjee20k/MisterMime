@@ -133,7 +133,7 @@ test("spawn_worker without a worktree or issue starts in the given folder with t
   const launch = await launched("e1-w2");
   expect(launch).toContain(`cwd=${other}`);
   expect(launch).not.toContain("arg=-w");
-  expect(launch).toContain("arg=say hi");
+  expect(launch).toContain("arg=/mime:epic-worker say hi");
   expect(readEpic(epic)?.workers.w2?.worktree).toBeUndefined();
 });
 
@@ -159,6 +159,48 @@ test("workers reports a worker whose tab was closed outside mime", async () => {
   closeTab(epic, "w1");
   const lead = await coordinator();
   expect((await call(lead, "workers")).text).toContain("w1: tab closed outside mime");
+});
+
+test("a worker given both an issue and a prompt gets both, under the epic-worker skill, on the model asked for", async () => {
+  const lead = await coordinator();
+  await call(lead, "spawn_worker", { name: "w3", issue: "https://github.com/acme/api/issues/3", prompt: "Only the login route", model: "sonnet" });
+
+  const launch = await launched("e1-w3");
+  expect(launch).toContain("arg=/mime:epic-worker https://github.com/acme/api/issues/3\n\nOnly the login route\n");
+  expect(launch).toContain("arg=--model\narg=sonnet");
+  const { sessionId, model } = readEpic(epic)!.workers.w3!;
+  expect(model).toBe("sonnet");
+  expect(launch).toContain(`arg=--session-id\narg=${sessionId}`);
+
+  // A closed worker leaves the current ones but stays on record, so its usage can still be read.
+  await call(lead, "close_worker", { name: "w3" });
+  expect(readEpic(epic)?.workers.w3).toBeUndefined();
+  expect(readEpic(epic)?.closed?.find((worker) => worker.name === "w3")).toMatchObject({ agent: "e1-w3", sessionId });
+
+  expect((await call(lead, "spawn_worker", { name: "w4", prompt: "x", model: "--resume" })).isError).toBe(true);
+  expect(listTabs(epic).some((tab) => tab.name === "w4")).toBe(false);
+});
+
+test("spawn_worker refuses past the epic's limit, and closing a worker frees a place", async () => {
+  writeEpic({ epic: "cap", repo, delivery: "tmux", createdAt: "2026-12-17T00:00:00.000Z", workers: {} });
+  openEpic("cap", { name: "coordinator", cwd: repo, command: ["sleep", "300"], env: {} });
+  const lead = await edge({ MIME_EPIC: "cap", MIME_ROLE: "coordinator", MIME_AGENT: "cap-coordinator" });
+  const spawn = (name: string) => call(lead, "spawn_worker", { name, worktree: false, prompt: "x" });
+  try {
+    for (const name of ["a", "b", "c"]) expect((await spawn(name)).isError).toBe(false);
+    const refused = await spawn("d");
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain("its limit is 3: a, b, c");
+    expect(listTabs("cap").length).toBe(4);
+
+    await call(lead, "close_worker", { name: "a" });
+    expect((await spawn("d")).isError).toBe(false);
+
+    writeEpic({ ...readEpic("cap")!, maxWorkers: 4 });
+    expect((await spawn("e")).isError).toBe(false);
+  } finally {
+    closeEpic("cap");
+  }
 });
 
 // Starts the edge under a parent shell whose arguments do or do not carry -p, as `claude -p` would,

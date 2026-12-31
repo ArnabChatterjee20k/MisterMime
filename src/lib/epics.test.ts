@@ -35,6 +35,21 @@ test("a worker is launched on the bus with its epic, role, coordinator and workt
   });
 });
 
+test("workers compact early unless the human set a window; coordinators keep Claude Code's default", () => {
+  const launch = (role: "worker" | "coordinator") => sessionLaunch({ epic: "waf", tab: "t", role, cwd: "/repo", delivery: "tmux" }).env;
+  const before = process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
+  try {
+    delete process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
+    expect(launch("worker").CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe("150000");
+    expect(launch("coordinator").CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBeUndefined();
+    process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = "300000";
+    expect(launch("worker").CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe("300000");
+  } finally {
+    if (before === undefined) delete process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
+    else process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = before;
+  }
+});
+
 test("epic state survives a restart and records workers", () => {
   writeEpic({ epic: "waf", repo: "/repo", delivery: "tmux", createdAt: "2026-12-17T00:00:00.000Z", workers: {} });
   updateEpic("waf", (state) => {
