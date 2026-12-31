@@ -1,6 +1,7 @@
 import type { AgentStatus } from "../../lib/hub-client";
 import type { Envelope, Intent } from "../../lib/messages";
-import type { EpicRole } from "../../lib/presence";
+import { toMembership } from "../../lib/membership";
+import type { EpicRole, PresenceEntry } from "../../lib/presence";
 import type { RobotStatus } from "./components/Robot";
 
 export const YOU = "you";
@@ -117,26 +118,24 @@ export function pluralize(count: number, one: string, many = `${one}s`) {
   return `${count} ${count === 1 ? one : many}`;
 }
 
+// An agent after a live presence event. Going offline takes its presence, not its epic and role.
+export const withPresence = (agent: AgentStatus, entry: PresenceEntry, online: boolean): AgentStatus =>
+  online ? { ...agent, online, presence: entry, ...toMembership(entry.meta) } : { ...agent, online, presence: null };
+
 export type EpicMember = { agent: AgentStatus; role: EpicRole | null };
 export type EpicGroup = { epic: string; members: EpicMember[] };
 
 const ROLE_ORDER = (role: EpicRole | null) => (role === "coordinator" ? 0 : role === "worker" ? 1 : 2);
 
-// Agents that publish an epic in their presence go into that epic's section, its coordinator first,
-// then its workers; everyone else stays in the plain list. Only agents passed in are placed, so an
-// epic whose agents are all gone has no section.
+// An epic's agents go into its section, online or not: its coordinator first, then its workers. Everyone
+// else stays in the plain list. Only agents passed in are placed, so an epic whose agents were all
+// removed has no section.
 export function groupByEpic(agents: AgentStatus[]): { epics: EpicGroup[]; rest: AgentStatus[] } {
   const epics = new Map<string, EpicMember[]>();
   const rest: AgentStatus[] = [];
   for (const agent of agents) {
-    const meta = agent.presence?.meta;
-    const epic = typeof meta?.epic === "string" && meta.epic ? meta.epic : undefined;
-    if (!epic) {
-      rest.push(agent);
-      continue;
-    }
-    const role = meta?.role === "coordinator" || meta?.role === "worker" ? meta.role : null;
-    epics.set(epic, [...(epics.get(epic) ?? []), { agent, role }]);
+    if (!agent.epic) rest.push(agent);
+    else epics.set(agent.epic, [...(epics.get(agent.epic) ?? []), { agent, role: agent.role }]);
   }
   const groups = [...epics].map(([epic, members]) => ({
     epic,

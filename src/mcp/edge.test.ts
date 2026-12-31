@@ -391,3 +391,23 @@ test("when the main agent's name changes, its epics report to the new name", asy
     closeEpic("renamed");
   }
 });
+
+test("signing in tells the hub the session's epic and role, or that it has none", async () => {
+  const seen = new Map<string, unknown>();
+  const hub = Bun.serve({
+    port: 0,
+    fetch: async (request) => {
+      const { name, pid: _pid, ...rest } = (await request.json()) as { name: string; pid: number };
+      seen.set(name, rest);
+      return Response.json({ error: "not now" }, { status: 500 });
+    },
+  });
+  try {
+    const joining = { MIME_HUB: `http://127.0.0.1:${hub.port}`, MIME_DELIVERY: "tmux", TMUX_PANE: "%999" };
+    await call(await edge({ ...joining, MIME_AGENT: "e1-w5", MIME_EPIC: epic, MIME_ROLE: "worker" }), "connect");
+    await call(await edge({ ...joining, MIME_AGENT: "main", MIME_ROLE: "main" }), "connect");
+    expect(Object.fromEntries(seen)).toEqual({ "e1-w5": { epic, role: "worker" }, main: { epic: null, role: null } });
+  } finally {
+    hub.stop(true);
+  }
+});
