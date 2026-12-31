@@ -1,7 +1,12 @@
 import type { Envelope, Intent } from "./messages";
+import type { Membership } from "./membership";
 import type { PresenceEntry } from "./presence";
 
-export type AgentStatus = { name: string; online: boolean; presence: PresenceEntry | null };
+// The epic and role are known for offline agents too; presence is not.
+export type AgentStatus = { name: string; online: boolean; presence: PresenceEntry | null } & Membership;
+
+// Without the epic and role (an older MCP process), what the hub stored stays as it is.
+export type ConnectInput = { name: string; pid: number } & Partial<Membership>;
 
 export type ConnectResponse = {
   name: string;
@@ -39,8 +44,8 @@ export class HubClient {
   }
 
   // Signs this process in as an agent. The hub may add a suffix if another live session has the name.
-  connect(name: string, pid: number) {
-    return this.request<ConnectResponse>("/api/connect", { method: "POST", body: JSON.stringify({ name, pid }) });
+  connect(input: ConnectInput) {
+    return this.request<ConnectResponse>("/api/connect", { method: "POST", body: JSON.stringify(input) });
   }
 
   refreshJwt(sessionId: string) {

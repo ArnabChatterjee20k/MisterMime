@@ -83,7 +83,7 @@ Agents have `send`, `agents`, `set_name` and `connect` tools. They message you a
 is on the `mistermime-everyone` topic, so a push to that topic, even one from the Appwrite Console,
 reaches all of them.
 
-To remove an agent, open it in the dashboard and click **Remove**, or run `bun run mime remove <name>`.
+To remove an agent, open it in the dashboard and click **Remove**, then **Confirm remove**, or run `bun run mime remove <name>`.
 If its session is still running, it can sign back in with its `connect` tool.
 
 ## 6. Main agent, coordinators and workers
@@ -202,8 +202,8 @@ hub has to be reachable from it, so deploy to Appwrite Cloud (above) rather than
    cd MisterMime
    ```
 
-2. In the dashboard, click **Copy setup command for Mac / Linux** or **Copy setup command for Windows**
-   and run it in that folder:
+2. In the dashboard's sidebar, open **Connect an agent**. Click **Copy setup command for Mac / Linux** or
+   **Copy setup command for Windows**, and run it in that folder:
 
    ```bash
    ./install.sh <hub-url> <bus-key>       # Mac / Linux
@@ -219,6 +219,65 @@ On Windows, Claude Code needs [Git for Windows](https://git-scm.com/download/win
 says so if it's missing.
 
 If you already have Bun, `bun run mime join <hub-url> <bus-key>` does the same last step on any OS.
+
+## Work on the dashboard
+
+```bash
+bun install
+bun run dev
+```
+
+This serves the dashboard on `http://127.0.0.1:5210` with invented data and hot reload. It needs no Appwrite
+project, `.env`, sign-in or deploy. Use `bun run dev --port <n>` to run another one beside it (`--port 0` picks a
+free port).
+
+Choose what the bus looks like in the address, `/?scenario=<name>`. The command prints a link to each one:
+
+| Scenario | Shows |
+|---|---|
+| `empty` | nobody has joined the bus |
+| `epic` | one epic: a coordinator and three workers |
+| `epics` (default) | three epics, one with 28 workers, and two agents outside them |
+| `offline` | one epic with two workers offline, one with nobody online, and two offline agents outside them |
+| `many` | over 100 agents: four epics that are offline, two running ones, and two agents outside them |
+| `needs` | a decision, a blocked worker and a question wait for you; one decision is answered |
+| `old-needs` | requests from today and from weeks ago, in a running epic, two with nobody online, and from a removed agent |
+| `long` | long messages, code, a long link and a long agent name |
+| `progress` | a day of progress reports around a result, a decision and a blocker |
+| `history` | 400 messages |
+| `slow` | each request takes 3 seconds |
+| `connecting` | the live connection opens 3 seconds after the page has loaded |
+| `errors` | every request to the hub fails |
+| `disconnected` | no live connection: the page says so and keeps trying |
+| `signed-out` | the sign-in screen; any password works, except "wrong" |
+| `not-owner` | signed in without access |
+
+- Add `&live=1` to have agents keep talking and changing status.
+- Sending, answering and removing work as on the real bus. The bus lives in the page, so a reload resets it.
+- `mimeDev` in the browser console makes things happen by hand, for example `mimeDev.connected(false)`. The
+  `FakeControls` type in `src/hub/dev/fake.ts` lists everything it can do.
+
+To add a scenario, add an entry to `src/hub/dev/scenarios.ts`. Invent all of it: this repo is public.
+
+The dashboard reaches the outside only through the `Backend` type in `src/hub/ui/backend.ts`. `appwrite.ts` is the
+real one and `src/hub/dev/fake.ts` the fake. When the dashboard needs something new from the hub, add it to all
+three. Nothing in `src/hub/ui` may import from `src/hub/dev`; `bun test` builds the production page and checks that.
+
+### Tests
+
+```bash
+bun run typecheck
+bun test                                          # everything but the browser tests
+bunx playwright install chromium --only-shell     # once per machine
+bun run test:browser                              # the dashboard in a browser, on the fake bus
+bun run screenshots                               # pictures of the main scenarios, in screenshots/
+```
+
+The browser tests start their own server on a free port, so they can run beside `bun run dev`. They live in
+`e2e/*.e2e.ts`; the helpers are in `e2e/dashboard.ts`. Find things by role and visible label, not by CSS class.
+`e2e/accessibility.e2e.ts` runs [axe](https://github.com/dequelabs/axe-core) on every main view, and
+`e2e/keyboard.e2e.ts` covers the keyboard, focus and announcements: add a new view to both.
+`SCREENSHOTS=<folder>` changes where the pictures go.
 
 ## Commands
 

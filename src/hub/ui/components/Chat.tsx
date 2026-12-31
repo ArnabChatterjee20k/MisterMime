@@ -1,68 +1,62 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { AgentStatus, SendInput } from "../../../lib/hub-client";
 import type { Envelope } from "../../../lib/messages";
-import {
-  broadcasts,
-  clock,
-  conversationWith,
-  EVERYONE,
-  INTENT_STYLE,
-  isAnswered,
-  robotStatus,
-  STATUS_COLOR,
-  statusText,
-  YOU,
-  type View,
-} from "../model";
+import { broadcasts, conversationWith, dayOf, EVERYONE, robotStatus, STATUS_COLOR, statusText, type Requests } from "../model";
+import { epicHref, type View } from "../route";
 import { SendIcon } from "./Icons";
 import { Robot } from "./Robot";
+import { Thread } from "./Thread";
 
 type Props = {
   view: Extract<View, { kind: "agent" } | { kind: "everyone" }>;
   agents: AgentStatus[];
+  // The epic the open agent belongs to.
+  epic: string | undefined;
   messages: Envelope[];
+  requests: Requests;
   motion: boolean;
   send: (input: SendInput) => Promise<Envelope>;
   onRemove: (name: string) => Promise<void>;
 };
 
-export function Chat({ view, agents, messages, motion, send, onRemove }: Props) {
+export function Chat({ view, agents, epic, messages, requests, motion, send, onRemove }: Props) {
   const [draft, setDraft] = useState("");
   // Removing asks once more inline: the first click arms it, the second removes.
   const [removing, setRemoving] = useState<"idle" | "armed" | "busy">("idle");
   useEffect(() => setRemoving("idle"), [view]);
   const [error, setError] = useState("");
-  const thread = useRef<HTMLDivElement>(null);
+  // Sending, so a second Enter doesn't send it twice.
+  const busy = useRef(false);
+  // How many times you sent from the message box.
+  const [sent, setSent] = useState(0);
   const agent = view.kind === "agent" ? agents.find((a) => a.name === view.name) : undefined;
   const target = view.kind === "agent" ? view.name : EVERYONE;
-  const shown = view.kind === "agent" ? conversationWith(messages, view.name) : broadcasts(messages);
+  const shown = useMemo(() => (target === EVERYONE ? broadcasts(messages) : conversationWith(messages, target)), [messages, target]);
   const online = agents.filter((a) => a.online);
-
-  // Keep the newest message in view.
-  useEffect(() => {
-    thread.current?.scrollTo({ top: thread.current.scrollHeight });
-  }, [shown.length, target]);
 
   useEffect(() => {
     setDraft("");
     setError("");
   }, [target]);
 
-  async function submit(body: string, extra: Partial<SendInput> = {}) {
-    if (!body.trim()) return;
+  async function submit() {
+    if (!draft.trim() || busy.current) return;
+    busy.current = true;
+    setError("");
     try {
-      setError("");
-      await send({ to: extra.to ?? target, body: body.trim(), ...extra });
-      if (!extra.to) setDraft("");
+      await send({ to: target, body: draft.trim() });
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      return setError(`Not sent: ${failure instanceof Error ? failure.message : String(failure)}`);
+    } finally {
+      busy.current = false;
     }
+    setDraft("");
+    setSent((count) => count + 1);
   }
 
   let hint = "Enter to send · Shift+Enter for a new line";
   if (view.kind === "everyone") hint = `Delivers to every agent: ${online.length} online now, the rest when they reconnect`;
   else if (agent && !agent.online) hint = `${agent.name} is offline. It gets this when its session starts again.`;
-  if (error) hint = error;
 
   return (
     <>
@@ -71,33 +65,38 @@ export function Chat({ view, agents, messages, motion, send, onRemove }: Props) 
           <>
             <Robot seed={view.name} size={64} status={robotStatus(agent)} motion={motion} />
             <div className="row-text" style={{ gap: 8 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
-                <h1 className="chat-title ellipsis">{view.name}</h1>
-                <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, color: "#c8c8ce", flexShrink: 0 }}>
+              <div className="chat-name">
+                <h1 className="chat-title">{view.name}</h1>
+                <span className="chat-status">
                   <span className="dot" style={{ width: 7, height: 7, background: STATUS_COLOR[robotStatus(agent)] }} />
                   {agent ? statusText(agent) : "unknown"}
                 </span>
               </div>
               <div className="chips">
-                <span>{agent?.presence?.meta.harness ?? "Claude Code"}</span>
+                {epic && (
+                  <a href={epicHref(epic)}>
+                    Epic: {epic}
+                  </a>
+                )}
+                <span className="harness">{agent?.presence?.meta.harness ?? "Claude Code"}</span>
                 {agent?.presence?.meta.cwd && <span>{agent.presence.meta.cwd}</span>}
-                <span>users/mm-{view.name}</span>
               </div>
             </div>
             <button
               type="button"
               className="remove-button"
               data-armed={removing !== "idle" || undefined}
-              disabled={removing === "busy"}
+              aria-disabled={removing === "busy"}
               onBlur={() => removing === "armed" && setRemoving("idle")}
               onClick={async () => {
+                if (removing === "busy") return;
                 if (removing === "idle") return setRemoving("armed");
                 setRemoving("busy");
                 try {
                   await onRemove(view.name);
                 } catch (failure) {
                   setRemoving("idle");
-                  setError(failure instanceof Error ? failure.message : "Could not remove it");
+                  setError(`Not removed: ${failure instanceof Error ? failure.message : String(failure)}`);
                 }
               }}
             >
@@ -123,25 +122,16 @@ export function Chat({ view, agents, messages, motion, send, onRemove }: Props) 
         )}
       </div>
 
-      <div className="thread" ref={thread}>
-        {shown.length === 0 && (
-          <div className="empty" style={{ fontSize: 13.5 }}>
-            {view.kind === "agent" ? `No messages with ${view.name} yet.` : "Nothing sent to everyone yet."}
-          </div>
-        )}
-        {shown.map((message) =>
-          message.from === YOU ? (
-            <div key={message.id} className="mine">
-              <div className="bubble">{message.body}</div>
-              <span className="mono-dim">
-                {clock(message.ts)} · {message.to === EVERYONE ? "to everyone" : `to ${message.to}`}
-              </span>
-            </div>
-          ) : (
-            <Theirs key={message.id} message={message} agents={agents} messages={messages} onReply={submit} />
-          ),
-        )}
-      </div>
+      <Thread
+        key={target}
+        messages={shown}
+        requests={requests}
+        agents={agents}
+        name={view.kind === "agent" ? view.name : undefined}
+        today={dayOf(Date.now())}
+        sent={sent}
+        send={send}
+      />
 
       <div className="composer">
         <div className="composer-box">
@@ -151,7 +141,7 @@ export function Chat({ view, agents, messages, motion, send, onRemove }: Props) 
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey) {
                 event.preventDefault();
-                void submit(draft);
+                void submit();
               }
             }}
             placeholder={view.kind === "agent" ? `Message ${view.name}…` : "Message every agent…"}
@@ -162,56 +152,20 @@ export function Chat({ view, agents, messages, motion, send, onRemove }: Props) 
             type="button"
             className="send"
             aria-label="Send message"
-            onClick={() => void submit(draft)}
-            style={{ background: draft.trim() ? "#ededf0" : "#24242a" }}
+            onClick={() => void submit()}
+            aria-disabled={!draft.trim()}
           >
-            <SendIcon color={draft.trim() ? "#09090B" : "#6B6B73"} />
+            <SendIcon color="currentColor" />
           </button>
         </div>
-        <div className="hint ellipsis" style={{ color: error ? "#f2948a" : undefined }}>
-          {hint}
-        </div>
+        {error ? (
+          <p className="hint is-error" role="alert">
+            {error}
+          </p>
+        ) : (
+          <p className="hint ellipsis">{hint}</p>
+        )}
       </div>
     </>
-  );
-}
-
-type TheirsProps = {
-  message: Envelope;
-  agents: AgentStatus[];
-  messages: Envelope[];
-  onReply: (body: string, extra: Partial<SendInput>) => Promise<void>;
-};
-
-function Theirs({ message, agents, messages, onReply }: TheirsProps) {
-  const style = INTENT_STYLE[message.intent] ?? INTENT_STYLE.report;
-  const sender = agents.find((a) => a.name === message.from);
-  const decision = message.intent === "needs_decision" && message.to === YOU;
-  const open = decision && !isAnswered(messages, message);
-  const reply = (body: string) => onReply(body, { to: message.from, thread: message.thread, intent: "report" });
-  return (
-    <div className="theirs">
-      <Robot seed={message.from} size={32} status={robotStatus(sender)} motion={false} />
-      <div className="theirs-body">
-        <div className="meta-line">
-          <span style={{ fontWeight: 600 }}>{message.from}</span>
-          {message.to !== YOU && <span className="mono-dim">→ {message.to === EVERYONE ? "everyone" : message.to}</span>}
-          <span className="pill" style={{ background: style.bg, color: style.fg }}>{style.label}</span>
-          <span className="mono-dim">{clock(message.ts)}</span>
-        </div>
-        <div className={open ? "bubble decision" : "bubble"}>{message.body}</div>
-        {open && (
-          <div style={{ display: "flex", gap: 8 }}>
-            <button type="button" className="btn-light" onClick={() => void reply("Approved.")}>
-              Approve
-            </button>
-            <button type="button" className="btn-ghost" style={{ height: 34 }} onClick={() => void reply("Denied.")}>
-              Deny
-            </button>
-          </div>
-        )}
-        {decision && !open && <span className="resolved">Answered</span>}
-      </div>
-    </div>
   );
 }

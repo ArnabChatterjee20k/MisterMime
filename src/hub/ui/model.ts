@@ -1,20 +1,28 @@
 import type { AgentStatus } from "../../lib/hub-client";
 import type { Envelope, Intent } from "../../lib/messages";
-import type { EpicRole } from "../../lib/presence";
+import { toMembership } from "../../lib/membership";
+import { LOOK_BACK, waiting } from "../../lib/needs";
+import type { EpicRole, PresenceEntry } from "../../lib/presence";
 import type { RobotStatus } from "./components/Robot";
+
+export { isAnswered } from "../../lib/needs";
 
 export const YOU = "you";
 export const EVERYONE = "*";
 
-export type View = { kind: "overview" } | { kind: "everyone" } | { kind: "agent"; name: string };
-
 export const START_COMMAND = "claude --dangerously-load-development-channels server:mister-mime";
 
-const HOUR = 60 * 60 * 1000;
-const TALKING_WINDOW = 10 * 60 * 1000;
-
 export const clock = (ts: string) => new Date(ts).toTimeString().slice(0, 5);
-const age = (ts: string, now: number) => now - Date.parse(ts);
+
+export const dayOf = (time: string | number) => new Date(time).toDateString();
+
+// "12:00" today, "Jan 14, 12:00" on another day, with the year when that differs too.
+export function when(ts: string, today: string) {
+  if (dayOf(ts) === today) return clock(ts);
+  const date = new Date(ts);
+  const year = date.getFullYear() === new Date(today).getFullYear() ? undefined : "numeric";
+  return `${date.toLocaleDateString(undefined, { month: "short", day: "numeric", year })}, ${clock(ts)}`;
+}
 
 export function robotStatus(agent: AgentStatus | undefined): RobotStatus {
   if (!agent?.online) return "offline";
@@ -34,38 +42,78 @@ export const STATUS_COLOR: Record<RobotStatus, string> = {
   offline: "#63636b",
 };
 
+// What people read for each kind of message, the same everywhere. The keys are the bus's words.
 export const INTENT_STYLE: Record<Intent, { label: string; bg: string; fg: string }> = {
-  ask: { label: "ask", bg: "#1c1c22", fg: "#c8c8ce" },
-  delegate: { label: "delegate", bg: "#1b2040", fg: "#a9b4ff" },
-  report: { label: "report", bg: "#1c1c22", fg: "#c8c8ce" },
-  done: { label: "done", bg: "#10261a", fg: "#6ee7a0" },
-  needs_decision: { label: "needs decision", bg: "#2a1e0b", fg: "#f5b544" },
-  blocked: { label: "blocked", bg: "#2a1111", fg: "#f87171" },
+  ask: { label: "Question", bg: "#1b2040", fg: "#a9b4ff" },
+  delegate: { label: "Task", bg: "#1c1c22", fg: "#c8c8ce" },
+  report: { label: "Update", bg: "#1c1c22", fg: "#a1a1aa" },
+  done: { label: "Result", bg: "#10261a", fg: "#6ee7a0" },
+  needs_decision: { label: "Decision", bg: "#2a1e0b", fg: "#f5b544" },
+  blocked: { label: "Blocked", bg: "#331414", fg: "#f98b8b" },
 };
 
-export type Need = { message: Envelope; kind: "decision" | "question" };
+export type Need = { message: Envelope };
 
-// An agent's question or decision request to you is waiting until you reply to that agent on the
-// same thread. Newest first.
-export function pendingNeeds(messages: Envelope[]): Need[] {
-  const needs: Need[] = [];
-  messages.forEach((message, index) => {
-    if (message.to !== YOU || message.from === YOU) return;
-    if (message.intent !== "ask" && message.intent !== "needs_decision" && message.intent !== "blocked") return;
-    const answered = messages
-      .slice(index + 1)
-      .some((later) => later.from === YOU && later.to === message.from && later.thread === message.thread);
-    if (!answered) needs.push({ message, kind: message.intent === "ask" ? "question" : "decision" });
-  });
-  return needs.reverse();
+// Every request without an answer, newest first. lib/needs.ts says what counts as an answer. What the page
+// lists and counts is decided by sortNeeds.
+export const pendingNeeds = (messages: Envelope[]): Need[] =>
+  waiting(messages)
+    .map((message) => ({ message }))
+    .reverse();
+
+// Requests you dismissed in this browser: message id to the message's time.
+export type Dismissed = Record<string, string>;
+
+export type SortedNeeds = {
+  // What every count and "running" epic goes by.
+  current: Need[];
+  // Probably settled long ago, in the agent's own terminal, which the bus never sees. Listed, never counted.
+  older: Need[];
+  // Dismissed a moment ago, so it can still be undone. Never counted.
+  undoable: Need[];
+};
+
+// What a list of messages has to know about the requests in it.
+export type Requests = {
+  // Every request without an answer, the dismissed ones too.
+  unanswered: Need[];
+  // The ids of those that "Needs you" lists, current or older.
+  listed: ReadonlySet<string>;
+};
+
+const OLD_AFTER = 24 * 60 * 60 * 1000;
+
+export const isOld = ({ message }: Need, now: number) => now - Date.parse(message.ts) > OLD_AFTER;
+
+type SortBy = {
+  // Leave out unless the list has loaded: a request from an agent that isn't on it can't be answered.
+  agents: AgentStatus[] | undefined;
+  dismissed: Dismissed;
+  undoable: string[];
+  now: number;
+};
+
+// The one place that decides whether a request is current, older or hidden.
+export function sortNeeds(needs: Need[], { agents, dismissed, undoable, now }: SortBy): SortedNeeds {
+  const names = agents && new Set(agents.map((agent) => agent.name));
+  const reachable = needs.filter(({ message }) => !names || names.has(message.from));
+  const kept = reachable.filter(({ message }) => !(message.id in dismissed));
+  return {
+    current: kept.filter((need) => !isOld(need, now)),
+    older: kept.filter((need) => isOld(need, now)),
+    undoable: reachable.filter(({ message }) => message.id in dismissed && undoable.includes(message.id)),
+  };
 }
 
-export function isAnswered(messages: Envelope[], message: Envelope) {
-  const index = messages.indexOf(message);
-  return messages
-    .slice(index + 1)
-    .some((later) => later.from === YOU && later.to === message.from && later.thread === message.thread);
+// The hub looks for requests in its newest LOOK_BACK messages only, so older dismissals can be forgotten.
+export function addDismissed(dismissed: Dismissed, needs: Need[]): Dismissed {
+  const all = { ...dismissed, ...Object.fromEntries(needs.map(({ message }) => [message.id, message.ts])) };
+  const newestFirst = Object.entries(all).sort(([, a], [, b]) => Date.parse(b) - Date.parse(a));
+  return Object.fromEntries(newestFirst.slice(0, LOOK_BACK));
 }
+
+export const removeDismissed = (dismissed: Dismissed, needs: Need[]): Dismissed =>
+  Object.fromEntries(Object.entries(dismissed).filter(([id]) => !needs.some(({ message }) => message.id === id)));
 
 export const conversationWith = (messages: Envelope[], name: string) =>
   messages.filter((m) => m.from === name || m.to === name);
@@ -76,67 +124,28 @@ export function unreadFrom(messages: Envelope[], name: string, readAt: number) {
   return messages.filter((m) => m.from === name && (m.to === YOU || m.to === EVERYONE) && Date.parse(m.ts) > readAt).length;
 }
 
-export const lastHour = (messages: Envelope[], now: number) => messages.filter((m) => age(m.ts, now) < HOUR);
-
-// Message counts in twelve 5-minute buckets over the last hour, oldest first.
-export function sparkline(messages: Envelope[], now: number) {
-  const buckets = new Array(12).fill(0) as number[];
-  for (const message of messages) {
-    const slot = Math.floor(age(message.ts, now) / (5 * 60 * 1000));
-    if (slot >= 0 && slot < 12) buckets[11 - slot]!++;
-  }
-  return buckets;
-}
-
-// Each agent's share of the last hour's traffic, as a whole percentage.
-export function trafficShare(recent: Envelope[]) {
-  const counts = new Map<string, number>();
-  for (const message of recent) {
-    for (const name of [message.from, message.to]) {
-      if (name !== YOU && name !== EVERYONE) counts.set(name, (counts.get(name) ?? 0) + 1);
-    }
-  }
-  const total = [...counts.values()].reduce((sum, n) => sum + n, 0);
-  return (name: string) => (total ? Math.round(((counts.get(name) ?? 0) / total) * 100) : 0);
-}
-
-// Pairs of agents that messaged each other in the last ten minutes.
-export function talkingPairs(messages: Envelope[], now: number) {
-  const pairs = new Map<string, [string, string]>();
-  for (const message of messages) {
-    if (age(message.ts, now) > TALKING_WINDOW) continue;
-    const ends = [message.from, message.to];
-    if (ends.some((name) => name === YOU || name === EVERYONE)) continue;
-    const [a, b] = ends.sort() as [string, string];
-    pairs.set(`${a}|${b}`, [a, b]);
-  }
-  return [...pairs.values()];
-}
-
 export function pluralize(count: number, one: string, many = `${one}s`) {
   return `${count} ${count === 1 ? one : many}`;
 }
+
+// An agent after a live presence event. Going offline takes its presence, not its epic and role.
+export const withPresence = (agent: AgentStatus, entry: PresenceEntry, online: boolean): AgentStatus =>
+  online ? { ...agent, online, presence: entry, ...toMembership(entry.meta) } : { ...agent, online, presence: null };
 
 export type EpicMember = { agent: AgentStatus; role: EpicRole | null };
 export type EpicGroup = { epic: string; members: EpicMember[] };
 
 const ROLE_ORDER = (role: EpicRole | null) => (role === "coordinator" ? 0 : role === "worker" ? 1 : 2);
 
-// Agents that publish an epic in their presence go into that epic's section, its coordinator first,
-// then its workers; everyone else stays in the plain list. Only agents passed in are placed, so an
-// epic whose agents are all gone has no section.
+// An epic's agents go into its section, online or not: its coordinator first, then its workers. Everyone
+// else stays in the plain list. Only agents passed in are placed, so an epic whose agents were all
+// removed has no section.
 export function groupByEpic(agents: AgentStatus[]): { epics: EpicGroup[]; rest: AgentStatus[] } {
   const epics = new Map<string, EpicMember[]>();
   const rest: AgentStatus[] = [];
   for (const agent of agents) {
-    const meta = agent.presence?.meta;
-    const epic = typeof meta?.epic === "string" && meta.epic ? meta.epic : undefined;
-    if (!epic) {
-      rest.push(agent);
-      continue;
-    }
-    const role = meta?.role === "coordinator" || meta?.role === "worker" ? meta.role : null;
-    epics.set(epic, [...(epics.get(epic) ?? []), { agent, role }]);
+    if (!agent.epic) rest.push(agent);
+    else epics.set(agent.epic, [...(epics.get(agent.epic) ?? []), { agent, role: agent.role }]);
   }
   const groups = [...epics].map(([epic, members]) => ({
     epic,

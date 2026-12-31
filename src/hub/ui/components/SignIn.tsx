@@ -17,7 +17,7 @@ export function SignIn({ owner, motion, onSignIn, onSignOut }: Props) {
 
   if (owner.state === "not-owner") {
     return (
-      <div className="gate">
+      <main className="gate">
         <div className="gate-card">
           <HubMark size={72} motion={motion} />
           <h1 className="gate-title">Not an owner yet</h1>
@@ -29,17 +29,18 @@ export function SignIn({ owner, motion, onSignIn, onSignOut }: Props) {
             Use another account
           </button>
         </div>
-      </div>
+      </main>
     );
   }
 
   const error = owner.state === "signed-out" ? owner.error : undefined;
   return (
-    <div className="gate">
+    <main className="gate">
       <form
         className="gate-card"
         onSubmit={async (event) => {
           event.preventDefault();
+          if (busy) return;
           setBusy(true);
           await onSignIn(email.trim(), password);
           setBusy(false);
@@ -66,17 +67,18 @@ export function SignIn({ owner, motion, onSignIn, onSignOut }: Props) {
           placeholder="Password"
           aria-label="Password"
           aria-invalid={error ? true : undefined}
+          aria-describedby="gate-error"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
           disabled={owner.state === "loading"}
         />
-        <p className="gate-error" role="alert" style={{ visibility: error ? "visible" : "hidden" }}>
-          {error ?? "No error"}
+        <p className="gate-error" role="alert" id="gate-error">
+          {error}
         </p>
-        <button className="gate-button" type="submit" disabled={busy || owner.state === "loading" || !email.trim() || !password}>
+        <button className="gate-button" type="submit" aria-disabled={busy} disabled={owner.state === "loading" || !email.trim() || !password}>
           {busy ? "Signing in…" : "Sign in"}
         </button>
       </form>
-    </div>
+    </main>
   );
 }
