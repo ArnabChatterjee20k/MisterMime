@@ -6,6 +6,7 @@ import { ago } from "../epics";
 import { robotStatus, type Need } from "../model";
 import { agentHref, epicHref } from "../route";
 import { AnswerControls } from "./AnswerControls";
+import { NoMessages } from "./ConnectionStatus";
 import { CheckIcon } from "./Icons";
 import { Robot } from "./Robot";
 
@@ -65,8 +66,10 @@ export function NeedsQueue({ needs, agents, epicOf, now, motion, send }: Props) 
       </h2>
       {needs.length === 0 && (
         <p className="needs-clear">
-          <CheckIcon />
-          All clear. Nothing is waiting on you.
+          <NoMessages>
+            <CheckIcon />
+            All clear. Nothing is waiting on you.
+          </NoMessages>
         </p>
       )}
       {needs.length > 0 && (
