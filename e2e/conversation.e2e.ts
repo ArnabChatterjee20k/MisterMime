@@ -76,6 +76,13 @@ for (const at of VIEWS) {
     ]);
     expect(codeScrolls).toBe(true);
     expect(pageFits).toBe(true);
+
+    // Space between a code block and the text after it.
+    const gap = await message.locator("pre").evaluate((pre) => {
+      const code = pre.closest(".md-code")!;
+      return code.nextElementSibling!.getBoundingClientRect().top - code.getBoundingClientRect().bottom;
+    });
+    expect(gap).toBeGreaterThanOrEqual(8);
   });
 }
 

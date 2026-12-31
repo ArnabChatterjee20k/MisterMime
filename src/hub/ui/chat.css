@@ -55,14 +55,15 @@
 
 /* Markdown in a message */
 .md { overflow-wrap: anywhere; }
+.md :where(p, pre, blockquote) { margin: 0; }
 .md > * + *, .md li > * + *, .md blockquote > * + * { margin-top: 10px; }
-.md :is(p, pre, blockquote) { margin: 0; }
 .md > :first-child { margin-top: 0; }
 .md p { white-space: pre-wrap; }
 .md .md-heading { font-weight: 600; color: var(--text); }
 .md code { padding: 1px 5px; border-radius: 5px; background: #ffffff12; font-family: var(--mono); font-size: 0.88em; }
 .md pre { overflow-x: auto; padding: 12px 14px; border: 1px solid var(--line2); border-radius: 10px; background: #0c0c0f; overflow-wrap: normal; }
 .md pre code { padding: 0; background: none; font-size: 12.5px; line-height: 1.6; white-space: pre; }
+.md .md-language { display: block; margin-bottom: 4px; font-family: var(--mono); font-size: 11.5px; color: var(--dim); }
 .md .md-table { overflow-x: auto; }
 .md table { border-collapse: collapse; font-size: 13.5px; overflow-wrap: normal; }
 .md :is(th, td) { padding: 6px 12px; border: 1px solid var(--line3); text-align: left; vertical-align: top; }

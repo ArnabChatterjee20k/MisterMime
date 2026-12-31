@@ -6,7 +6,9 @@ export function Markdown({ text }: { text: string }) {
   return <div className="md">{blocks(text.split("\n"), 0)}</div>;
 }
 
-const FENCE = /^\s*(`{3,}|~{3,})[^`]*$/;
+const FENCE = /^\s*(`{3,}|~{3,})([^`]*)$/;
+// What can stand after an opening fence as the name of a language. Anything else there is code.
+const LANGUAGE = /^[a-z][\w+#.-]*$/i;
 const QUOTE = /^\s{0,3}> ?/;
 const HEADING = /^#{1,6}\s+(.+)$/;
 const ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(?=\S)/;
@@ -25,20 +27,26 @@ function blocks(lines: string[], depth: number): ReactNode[] {
   while (at < lines.length) {
     const line = lines[at]!;
     const key = at;
-    const fence = FENCE.exec(line)?.[1];
+    const [, fence, rest = ""] = FENCE.exec(line) ?? [];
 
     if (!line.trim()) {
       at++;
     } else if (fence) {
       const closes = (other: string) => other.trim().startsWith(fence) && !other.trim().replaceAll(fence[0]!, "");
-      const code: string[] = [];
+      const language = LANGUAGE.test(rest.trim()) ? rest.trim() : null;
+      const code = language || !rest.trim() ? [] : [rest.trim()];
       for (at++; at < lines.length && !closes(lines[at]!); at++) code.push(lines[at]!);
       at++;
-      // Focusable, so the keyboard can scroll it.
       out.push(
-        <pre key={key} tabIndex={0}>
-          <code>{code.join("\n")}</code>
-        </pre>,
+        <div key={key} className="md-code">
+          {language && <span className="md-language">{language}</span>}
+          {/* Focusable, so the keyboard can scroll it. */}
+          {(code.length > 0 || !language) && (
+            <pre tabIndex={0}>
+              <code>{code.join("\n")}</code>
+            </pre>
+          )}
+        </div>,
       );
     } else if (HEADING.test(line)) {
       out.push(
@@ -83,15 +91,17 @@ function blocks(lines: string[], depth: number): ReactNode[] {
           if (lines[at]!.trim() ? !isDeeper(at) : !isDeeper(at + 1)) break;
           own.push(lines[at]!.slice(Math.min(item[0].length, lines[at]!.search(/\S|$/))));
         }
-        items.push(<li key={at}>{blocks(own, depth + 1)}</li>);
+        items.push(
+          <li key={at} value={numbered ? parseInt(item[2]!, 10) : undefined}>
+            {blocks(own, depth + 1)}
+          </li>,
+        );
         // An empty line between two items doesn't end the list.
         if (at + 1 < lines.length && !lines[at]!.trim() && isItem(lines[at + 1]!)) at++;
       }
       out.push(
         numbered ? (
-          <ol key={key} start={parseInt(marker!, 10)}>
-            {items}
-          </ol>
+          <ol key={key}>{items}</ol>
         ) : (
           <ul key={key}>{items}</ul>
         ),
