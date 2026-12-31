@@ -12,6 +12,8 @@ const SHOTS: [name: string, scenario: string, at?: string][] = [
   ["empty", "empty"],
   ["one-epic", "epic"],
   ["many-epics", "epics"],
+  ["many-agents", "many"],
+  ["finished-epic", "many", "epic/meadow"],
   ["epic", "needs", "epic/atlas"],
   ["large-epic", "epics", "epic/harbor"],
   ["everyone", "epic", "everyone"],
