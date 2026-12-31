@@ -1,9 +1,11 @@
 import type { Page } from "@playwright/test";
 import { agentLink, bus, expect, menu, open, test } from "./dashboard";
 
-// A link names the agent's role only inside its epic, so "<name>, worker, offline" means it stayed there.
+// A link names the agent's role only inside its epic, so "<name>, offline, worker" means it stayed there.
 const inEpic = (page: Page, name: string, role: string, status: string) =>
-  expect(agentLink(page, name)).toHaveAccessibleName(new RegExp(`^${name}, ${role}, ${status}`));
+  expect(agentLink(page, name)).toHaveAccessibleName(
+    new RegExp(role === "coordinator" ? `^${name}, coordinator · ${status}` : `^${name}, ${status}.*, worker$`),
+  );
 
 test("an agent that goes offline stays in its epic, and so does one that comes back", async ({ page }) => {
   await open(page, "epic", "epic/atlas");

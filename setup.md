@@ -83,7 +83,7 @@ Agents have `send`, `agents`, `set_name` and `connect` tools. They message you a
 is on the `mistermime-everyone` topic, so a push to that topic, even one from the Appwrite Console,
 reaches all of them.
 
-To remove an agent, open it in the dashboard and click **Remove**, or run `bun run mime remove <name>`.
+To remove an agent, open it in the dashboard and click **Remove**, then **Confirm remove**, or run `bun run mime remove <name>`.
 If its session is still running, it can sign back in with its `connect` tool.
 
 ## 6. Main agent, coordinators and workers
@@ -202,8 +202,8 @@ hub has to be reachable from it, so deploy to Appwrite Cloud (above) rather than
    cd MisterMime
    ```
 
-2. In the dashboard, click **Copy setup command for Mac / Linux** or **Copy setup command for Windows**
-   and run it in that folder:
+2. In the dashboard's sidebar, open **Connect an agent**. Click **Copy setup command for Mac / Linux** or
+   **Copy setup command for Windows**, and run it in that folder:
 
    ```bash
    ./install.sh <hub-url> <bus-key>       # Mac / Linux
@@ -275,6 +275,8 @@ bun run screenshots                               # pictures of the main scenari
 
 The browser tests start their own server on a free port, so they can run beside `bun run dev`. They live in
 `e2e/*.e2e.ts`; the helpers are in `e2e/dashboard.ts`. Find things by role and visible label, not by CSS class.
+`e2e/accessibility.e2e.ts` runs [axe](https://github.com/dequelabs/axe-core) on every main view, and
+`e2e/keyboard.e2e.ts` covers the keyboard, focus and announcements: add a new view to both.
 `SCREENSHOTS=<folder>` changes where the pictures go.
 
 ## Commands

@@ -4,7 +4,7 @@
 .waiting.is-failed { color: #f2948a; }
 .retry { flex-shrink: 0; min-width: 88px; min-height: 34px; padding: 0 14px; border: 1px solid currentColor; border-radius: 9px; background: transparent; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
 .retry:hover { background: rgba(255, 255, 255, 0.06); }
-.retry[aria-disabled="true"] { opacity: 0.6; cursor: default; }
+.retry[aria-disabled="true"] { border-style: dashed; cursor: default; }
 
 @media (max-width: 760px) {
   .connection.is-shown { padding: 8px 16px; }

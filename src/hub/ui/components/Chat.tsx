@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { AgentStatus, SendInput } from "../../../lib/hub-client";
 import type { Envelope } from "../../../lib/messages";
 import { broadcasts, conversationWith, dayOf, EVERYONE, robotStatus, STATUS_COLOR, statusText, type Requests } from "../model";
@@ -25,6 +25,8 @@ export function Chat({ view, agents, epic, messages, requests, motion, send, onR
   const [removing, setRemoving] = useState<"idle" | "armed" | "busy">("idle");
   useEffect(() => setRemoving("idle"), [view]);
   const [error, setError] = useState("");
+  // Sending, so a second Enter doesn't send it twice.
+  const busy = useRef(false);
   // How many times you sent from the message box.
   const [sent, setSent] = useState(0);
   const agent = view.kind === "agent" ? agents.find((a) => a.name === view.name) : undefined;
@@ -38,12 +40,15 @@ export function Chat({ view, agents, epic, messages, requests, motion, send, onR
   }, [target]);
 
   async function submit() {
-    if (!draft.trim()) return;
+    if (!draft.trim() || busy.current) return;
+    busy.current = true;
     setError("");
     try {
       await send({ to: target, body: draft.trim() });
     } catch (failure) {
-      return setError(failure instanceof Error ? failure.message : String(failure));
+      return setError(`Not sent: ${failure instanceof Error ? failure.message : String(failure)}`);
+    } finally {
+      busy.current = false;
     }
     setDraft("");
     setSent((count) => count + 1);
@@ -52,7 +57,6 @@ export function Chat({ view, agents, epic, messages, requests, motion, send, onR
   let hint = "Enter to send · Shift+Enter for a new line";
   if (view.kind === "everyone") hint = `Delivers to every agent: ${online.length} online now, the rest when they reconnect`;
   else if (agent && !agent.online) hint = `${agent.name} is offline. It gets this when its session starts again.`;
-  if (error) hint = error;
 
   return (
     <>
@@ -82,16 +86,17 @@ export function Chat({ view, agents, epic, messages, requests, motion, send, onR
               type="button"
               className="remove-button"
               data-armed={removing !== "idle" || undefined}
-              disabled={removing === "busy"}
+              aria-disabled={removing === "busy"}
               onBlur={() => removing === "armed" && setRemoving("idle")}
               onClick={async () => {
+                if (removing === "busy") return;
                 if (removing === "idle") return setRemoving("armed");
                 setRemoving("busy");
                 try {
                   await onRemove(view.name);
                 } catch (failure) {
                   setRemoving("idle");
-                  setError(failure instanceof Error ? failure.message : "Could not remove it");
+                  setError(`Not removed: ${failure instanceof Error ? failure.message : String(failure)}`);
                 }
               }}
             >
@@ -148,14 +153,18 @@ export function Chat({ view, agents, epic, messages, requests, motion, send, onR
             className="send"
             aria-label="Send message"
             onClick={() => void submit()}
-            style={{ background: draft.trim() ? "#ededf0" : "#24242a" }}
+            aria-disabled={!draft.trim()}
           >
-            <SendIcon color={draft.trim() ? "#09090B" : "#6B6B73"} />
+            <SendIcon color="currentColor" />
           </button>
         </div>
-        <div className="hint ellipsis" style={{ color: error ? "#f2948a" : undefined }}>
-          {hint}
-        </div>
+        {error ? (
+          <p className="hint is-error" role="alert">
+            {error}
+          </p>
+        ) : (
+          <p className="hint ellipsis">{hint}</p>
+        )}
       </div>
     </>
   );

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import type { AgentStatus } from "../../../lib/hub-client";
 import { waitingText, type Team } from "../epics";
 import { pluralize, type SortedNeeds } from "../model";
@@ -15,11 +15,14 @@ type Props = {
   motion: boolean;
   menuOpen: boolean;
   onMenu: () => void;
+  // Goes to "Needs you" on the overview.
+  onNeeds: () => void;
 };
 
 const MOST = 12;
+const MAC = /mac|iphone|ipad/i.test(navigator.platform);
 
-export function TopBar({ allClear, team, agents, needs, motion, menuOpen, onMenu }: Props) {
+export function TopBar({ allClear, team, agents, needs, motion, menuOpen, onMenu, onNeeds }: Props) {
   const [query, setQuery] = useState("");
   const box = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -62,12 +65,30 @@ export function TopBar({ allClear, team, agents, needs, motion, menuOpen, onMenu
     setQuery("");
   }
 
+  // The result goes away with its list, so the box takes the focus until the view opens.
+  const onResult = (event: MouseEvent) => {
+    if (!(event.target instanceof Element && event.target.closest("a"))) return;
+    search.current?.focus();
+    setQuery("");
+  };
+
   return (
-    <div className="topbar">
+    <header className="topbar">
       <button type="button" className="icon-button menu-button" aria-label="Open menu" aria-expanded={menuOpen} aria-controls="menu" onClick={onMenu}>
         <MenuIcon />
       </button>
-      <div className="search" ref={box} role="search" onKeyDown={(event) => event.key === "Escape" && setQuery("")}>
+      {/* Tab goes through the results, and leaving them closes them. Escape goes back to the box. */}
+      <div
+        className="search"
+        ref={box}
+        role="search"
+        onKeyDown={(event) => {
+          if (event.key !== "Escape") return;
+          setQuery("");
+          search.current?.focus();
+        }}
+        onBlur={(event) => event.relatedTarget instanceof Node && !box.current?.contains(event.relatedTarget) && setQuery("")}
+      >
         <SearchIcon />
         <input
           ref={search}
@@ -77,10 +98,14 @@ export function TopBar({ allClear, team, agents, needs, motion, menuOpen, onMenu
           onKeyDown={(event) => event.key === "Enter" && openFirst()}
           placeholder="Find an epic or agent"
           aria-label="Find an epic or agent"
+          aria-keyshortcuts="Meta+K Control+K"
         />
-        <kbd>⌘K</kbd>
+        <kbd aria-hidden="true">{MAC ? "⌘K" : "Ctrl K"}</kbd>
+        <span className="sr-only" aria-live="polite">
+          {q && pluralize(epics.length + found.length, "result")}
+        </span>
         {q && (
-          <div className="results" role="region" aria-label="Search results" onClick={(event) => event.target instanceof Element && event.target.closest("a") && setQuery("")}>
+          <div className="results" role="region" aria-label="Search results" onClick={onResult}>
             {epics.length + found.length === 0 && <p className="quiet">No epic or agent has “{query.trim()}” in its name.</p>}
             <ul className="plain-list">
               {epics.map((epic) => (
@@ -106,7 +131,7 @@ export function TopBar({ allClear, team, agents, needs, motion, menuOpen, onMenu
           className={count ? "need-pill has-needs" : "need-pill"}
           href="#/"
           aria-label={count ? waitingText(count) : old ? pluralize(old, "older request") : "All clear"}
-          onClick={() => document.getElementById("needs-title")?.scrollIntoView({ block: "center" })}
+          onClick={(event) => !(event.metaKey || event.ctrlKey || event.shiftKey) && onNeeds()}
         >
           {count ? (
             <>
@@ -121,6 +146,6 @@ export function TopBar({ allClear, team, agents, needs, motion, menuOpen, onMenu
           )}
         </a>
       )}
-    </div>
+    </header>
   );
 }

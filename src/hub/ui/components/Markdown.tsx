@@ -42,7 +42,7 @@ function blocks(lines: string[], depth: number): ReactNode[] {
           {language && <span className="md-language">{language}</span>}
           {/* Focusable, so the keyboard can scroll it. */}
           {(code.length > 0 || !language) && (
-            <pre tabIndex={0}>
+            <pre tabIndex={0} role="group" aria-label="Code">
               <code>{code.join("\n")}</code>
             </pre>
           )}
@@ -64,7 +64,7 @@ function blocks(lines: string[], depth: number): ReactNode[] {
       const rows: string[][] = [];
       for (at += 2; at < lines.length && lines[at]!.includes("|"); at++) rows.push(cells(lines[at]!));
       out.push(
-        <div key={key} className="md-table" tabIndex={0}>
+        <div key={key} className="md-table" tabIndex={0} role="group" aria-label="Table">
           <table>
             <thead>
               <tr>{head.map((cell, index) => <th key={index}>{inline(cell)}</th>)}</tr>
@@ -128,6 +128,31 @@ const cells = (line: string) =>
 
 // Double and single backticks, bold, a link with a label, a bare link. Only http and https links match.
 const INLINE = /``(.+?)``|`([^`\n]+)`|\*\*([^*\n]+)\*\*|\[([^[\]\n]+)\]\((https?:\/\/[^\s()]+)\)|(https?:\/\/[^\s<>`]+)/gi;
+
+// The same text without its marks, for where a message is one line of plain text. Only its beginning.
+export function plainText(text: string) {
+  const out: string[] = [];
+  let quoted: string[] = [];
+  const endQuote = () => {
+    if (quoted.length) out.push(`“${quoted.join(" ")}”`);
+    quoted = [];
+  };
+  for (const line of text.slice(0, 1000).split("\n")) {
+    if (QUOTE.test(line)) {
+      const words = line.replace(QUOTE, "").trim();
+      if (words) quoted.push(unmarked(words));
+      continue;
+    }
+    endQuote();
+    if (!line.trim() || FENCE.test(line) || (line.includes("|") && TABLE_RULE.test(line))) continue;
+    out.push(unmarked(line.replace(HEADING, "$1").replace(ITEM, "").trim()));
+  }
+  endQuote();
+  return out.join(" ");
+}
+
+const unmarked = (text: string): string =>
+  text.replace(INLINE, (whole, double, single, bold, label) => double ?? single ?? (bold && unmarked(bold)) ?? label ?? whole);
 
 function inline(text: string): ReactNode[] {
   const out: ReactNode[] = [];

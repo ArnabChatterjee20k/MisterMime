@@ -127,7 +127,7 @@ test("an answer clears only its own item, and quotes it", async ({ page }) => {
   await button(page, "May I use red?", "Approve").click();
   await expect(item(page, "May I use red?")).toHaveCount(0);
   await expect(item(page, "May I rename the layer?")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Recent activity" })).toContainText("> May I use red? Approved.");
+  await expect(page.getByRole("region", { name: "Recent activity" })).toContainText("“May I use red?” Approved.");
 });
 
 test("works with the keyboard alone, and focus moves to the next item", async ({ page }) => {

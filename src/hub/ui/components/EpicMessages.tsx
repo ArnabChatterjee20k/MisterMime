@@ -18,6 +18,11 @@ export function EpicMessages({ messages, requests, now }: { messages: Envelope[]
   useLayoutEffect(() => {
     if (list.current!.getBoundingClientRect().top >= 0) setTop(newest);
   }, [newest]);
+  // The button goes away with the last page. Then the first message it brought takes the focus.
+  useLayoutEffect(() => {
+    if (pages === 1 || document.activeElement !== document.body) return;
+    list.current!.children[(pages - 1) * PAGE]?.querySelector<HTMLElement>("article, button")?.focus({ preventScroll: true });
+  }, [pages]);
   const end = messages.findIndex((message) => message.id === top) + 1 || messages.length;
   const held = messages.length - end;
 

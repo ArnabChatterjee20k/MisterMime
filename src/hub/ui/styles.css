@@ -26,7 +26,12 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 button { font: inherit; color: inherit; }
 a { color: inherit; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-textarea::placeholder, input::placeholder { color: var(--faint); }
+h1:focus-visible, h2:focus-visible { border-radius: 4px; }
+textarea::placeholder, input::placeholder { color: var(--dim); opacity: 1; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+/* Only there for the keyboard */
+.skip { position: fixed; top: 12px; left: 12px; z-index: 60; min-height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--text); color: var(--bg); font-size: 14px; font-weight: 500; }
+.skip:not(:focus) { opacity: 0; pointer-events: none; }
 .mono { font-family: var(--mono); }
 .ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
@@ -73,7 +78,8 @@ code.cmd { display: block; padding: 8px 10px; border-radius: 8px; border: 1px so
 .badge-unread { background: var(--accent); color: var(--bg); }
 
 /* Main column */
-.main { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; }
+.page { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; }
+.main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .topbar { flex-shrink: 0; height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 28px; border-bottom: 1px solid var(--line); background: var(--bg); }
 .icon-button { flex-shrink: 0; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 10px; background: transparent; cursor: pointer; }
 .icon-button:hover { background: var(--hover); }
@@ -81,7 +87,7 @@ code.cmd { display: block; padding: 8px 10px; border-radius: 8px; border: 1px so
 .search { position: relative; flex: 1; max-width: 460px; min-width: 0; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px 0 12px; border: 1px solid var(--line2); border-radius: 11px; background: var(--card); }
 .search:focus-within { border-color: var(--accent); }
 .search > svg { flex-shrink: 0; }
-.search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: 13.5px; }
+.search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: 13.5px; }
 kbd { flex-shrink: 0; padding: 2px 6px; border: 1px solid var(--line3); border-radius: 6px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
 .results { position: absolute; top: 46px; left: 0; right: 0; z-index: 30; max-height: 60vh; overflow-y: auto; padding: 6px; border: 1px solid var(--line3); border-radius: 12px; background: var(--raise); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55); }
 .results .agent-link:hover, .result-epic:hover { background: #1e1e24; }
@@ -142,13 +148,16 @@ kbd { flex-shrink: 0; padding: 2px 6px; border: 1px solid var(--line3); border-r
 
 /* A phone: the page scrolls as a whole, and the sidebar is a menu over it. */
 @media (max-width: 760px) {
+  /* What a thumb has to hit */
+  .btn-ghost, .btn-light, .need-pill, .switch, .me, .remove-button, .retry { min-height: 40px; }
   .shell { display: block; height: auto; }
   .side { display: none; }
   .side.is-open { position: fixed; inset: 0 auto 0 0; z-index: 50; display: flex; width: min(320px, 88vw); height: auto; }
   .brand .side-close { display: grid; }
   .backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, 0.6); }
-  .main { height: auto; min-height: 100dvh; }
-  .main:has(> .composer) { height: 100dvh; }
+  .page { height: auto; min-height: 100dvh; }
+  .page:has(> .main > .composer) { height: 100dvh; }
+  html:has(.side.is-open) { overflow: hidden; }
   .topbar { position: sticky; top: 0; z-index: 10; height: 56px; gap: 8px; padding: 0 12px 0 8px; }
   .topbar .menu-button { display: grid; }
   .topbar kbd, .pill-more { display: none; }
@@ -158,8 +167,10 @@ kbd { flex-shrink: 0; padding: 2px 6px; border: 1px solid var(--line3); border-r
   .title { font-size: 24px; }
   .epic-cols { grid-template-columns: minmax(0, 1fr); }
 }
+/* Robots and the logo stop in their own components. This is for everything that moves in CSS. */
+[data-still] * { transition: none !important; animation: none !important; }
 @media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; }
+  * { transition: none !important; animation: none !important; }
 }
 
 /* Sign-in */
@@ -176,4 +187,4 @@ kbd { flex-shrink: 0; padding: 2px 6px; border: 1px solid var(--line3); border-r
 .gate .cmd { align-self: stretch; }
 .gate-error { margin: -4px 0 0; min-height: 1.4em; align-self: flex-start; font-size: 12px; color: #f2948a; }
 .gate-button { width: 100%; height: 42px; border: 0; border-radius: 11px; background: var(--accent); color: #09090b; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
-.gate-button:disabled { opacity: 0.45; cursor: default; }
+.gate-button:disabled { background: #2a2f55; color: #b4b9d8; cursor: default; }

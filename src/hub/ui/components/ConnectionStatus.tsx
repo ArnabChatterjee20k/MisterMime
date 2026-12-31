@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useTitleAfter } from "../focus";
 import type { HubStatus } from "../hub";
 import type { Link } from "../live";
 
@@ -39,13 +40,19 @@ export function ConnectionStatus() {
   return (
     <div className={shown ? "connection is-shown" : "connection"}>
       <span role="status">{text}</span>
-      {shown && (
-        // Stays focusable while it tries, so the keyboard doesn't lose its place.
-        <button type="button" className="retry" aria-disabled={link.trying} onClick={() => !link.trying && retry()}>
-          {link.trying ? "Trying…" : "Try again"}
-        </button>
-      )}
+      {shown && <Retry trying={link.trying} onRetry={retry} />}
     </div>
+  );
+}
+
+// Stays focusable while it tries, so the keyboard doesn't lose its place.
+function Retry({ trying, onRetry }: { trying: boolean; onRetry: () => void }) {
+  const button = useRef<HTMLButtonElement>(null);
+  useTitleAfter(button);
+  return (
+    <button ref={button} type="button" className="retry" aria-disabled={trying} onClick={() => !trying && onRetry()}>
+      {trying ? "Trying…" : "Try again"}
+    </button>
   );
 }
 

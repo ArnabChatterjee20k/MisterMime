@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Markdown } from "./Markdown";
+import { Markdown, plainText } from "./Markdown";
 
 const html = (text: string) => renderToStaticMarkup(<Markdown text={text} />);
 const count = (words: string[]) => words.reduce((counts, word) => counts.set(word, (counts.get(word) ?? 0) + 1), new Map<string, number>());
@@ -14,6 +14,13 @@ test("shows what stands beside an opening fence", () => {
 
 test("keeps the numbers of a list as written", () => {
   expect(html("3. a\n7. b")).toMatch(/<li value="3">.*<li value="7">/);
+});
+
+test("gives a message as one line of plain words", () => {
+  expect(plainText("## Done\n\nIt went from **4.1 s to `1.9 s`**.\n- see [the trace](https://example.com/t)")).toBe("Done It went from 4.1 s to 1.9 s. see the trace");
+  expect(plainText("> May I\n> use red?\n\nApproved.")).toBe("“May I use red?” Approved.");
+  expect(plainText("```ts\nlet a;\n```")).toBe("let a;");
+  expect(plainText("2 * 3 * 4 and snake_case_name")).toBe("2 * 3 * 4 and snake_case_name");
 });
 
 // Every word in a generated message is unique, so one that goes missing, or shows twice, is noticed.
