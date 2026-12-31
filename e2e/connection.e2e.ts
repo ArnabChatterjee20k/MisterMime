@@ -37,6 +37,39 @@ for (const [at, empty] of [
   });
 }
 
+// The first read has been answered, and the live connection isn't open yet.
+async function openConnecting(page: Page) {
+  await open(page, "connecting");
+  await page.clock.runFor(1000);
+  await expect(page.getByRole("article")).toContainText("atlas-coordinator");
+  expect(await bus.connections(page)).toEqual({ open: 0, tried: 1 });
+}
+
+test("shows what was sent after the first read and before the connection opened", async ({ page }) => {
+  await openConnecting(page);
+  await bus.message(page, { from: "atlas-tiles", intent: "needs_decision", body: "May I delete the old tiles?" });
+  await bus.presence(page, "atlas-search", "offline");
+  await expect(page.getByRole("main")).not.toContainText("May I delete the old tiles?");
+  await page.clock.runFor(3000);
+  expect(await bus.connections(page)).toEqual({ open: 1, tried: 1 });
+  await expect(page.getByRole("region", { name: "Recent activity" })).toContainText("May I delete the old tiles?");
+  await expect(page.getByText("All clear", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("article")).toContainText("1 offline");
+});
+
+test("treats a failed read after the connection opened like any other", async ({ page }) => {
+  await openConnecting(page);
+  await bus.message(page, { from: "atlas-tiles", intent: "needs_decision", body: "May I delete the old tiles?" });
+  await bus.failing(page, true);
+  await page.clock.runFor(3000 + GRACE_MS);
+  await expect(status(page)).not.toHaveText("");
+  await expect(page.getByText("All clear", { exact: true })).toHaveCount(0);
+  await bus.failing(page, false);
+  await page.clock.runFor(LONGEST_RETRY_MS);
+  await expect(status(page)).toHaveText("");
+  await expect(page.getByRole("region", { name: "Recent activity" })).toContainText("May I delete the old tiles?");
+});
+
 test("offers a retry when nothing could be loaded, and recovers", async ({ page }) => {
   await open(page, "errors");
   await page.clock.runFor(100);

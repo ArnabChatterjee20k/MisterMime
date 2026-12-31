@@ -110,9 +110,9 @@ export function keepLive({ live, on, load, report, onUnauthorized }: Options) {
       });
     });
 
-  // Opens the connection if there is none, then reads everything. The first time both start at once, so
-  // the page doesn't wait. If the connection can't open the page still reads, so it isn't stuck on old
-  // data where only WebSockets are blocked.
+  // Opens the connection if there is none, then reads everything. If the connection can't open the page
+  // still reads, so it isn't stuck on old data where only WebSockets are blocked. The first time it also
+  // reads at once, so the page doesn't wait. That read misses what happens until the connection opens.
   const attempt = async (first = false) => {
     if (stopped) return;
     if (running) {
@@ -124,7 +124,9 @@ export function keepLive({ live, on, load, report, onUnauthorized }: Options) {
     clearTimeout(retryTimer);
     publish();
     const opening = hangUp ? Promise.resolve() : open();
-    const reading = first ? answered(load()) : opening.catch(() => {}).then(() => (stopped ? undefined : answered(load())));
+    const read = () => (stopped ? undefined : answered(load()));
+    const early = first ? read() : undefined;
+    const reading = Promise.allSettled([opening, early]).then(([opened]) => (first && opened.status === "rejected" ? early : read()));
     const results = await Promise.allSettled([opening, reading]);
     running = false;
     if (stopped) return;

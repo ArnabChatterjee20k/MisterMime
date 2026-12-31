@@ -14,6 +14,8 @@ export type Scenario = {
   account?: Account | null;
   // How long each request to the hub takes, in milliseconds.
   latency?: number;
+  // How much longer the live connection takes to open, in milliseconds.
+  connecting?: number;
   failing?: boolean;
   connected?: boolean;
 };
@@ -206,6 +208,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   long: { about: "long messages, code, a long link and a long agent name", bus: longMessages },
   history: { about: "400 messages", bus: longHistory },
   slow: { about: "each request takes 3 seconds", bus: oneEpic, latency: 3000 },
+  connecting: { about: "the live connection opens 3 seconds after the page has loaded", bus: oneEpic, connecting: 3000 },
   errors: { about: "every request to the hub fails", bus: oneEpic, failing: true },
   disconnected: { about: "no live connection: the page says so and keeps trying", bus: oneEpic, connected: false },
   "signed-out": { about: 'the sign-in screen; any password works, except "wrong"', bus: oneEpic, account: null },

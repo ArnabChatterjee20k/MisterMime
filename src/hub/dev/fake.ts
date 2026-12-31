@@ -97,7 +97,8 @@ export function fakeBus(scenario: Scenario, now: number): { backend: Backend; co
         request(() => {
           if (!connected) throw new Error("No live connection");
         }).then(
-          () => {
+          async () => {
+            if (scenario.connecting) await new Promise((resolve) => setTimeout(resolve, scenario.connecting));
             if (closed) return;
             listeners.add(on);
             on.open();

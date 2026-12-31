@@ -244,6 +244,7 @@ Choose what the bus looks like in the address, `/?scenario=<name>`. The command 
 | `long` | long messages, code, a long link and a long agent name |
 | `history` | 400 messages |
 | `slow` | each request takes 3 seconds |
+| `connecting` | the live connection opens 3 seconds after the page has loaded |
 | `errors` | every request to the hub fails |
 | `disconnected` | no live connection: the page says so and keeps trying |
 | `signed-out` | the sign-in screen; any password works, except "wrong" |
