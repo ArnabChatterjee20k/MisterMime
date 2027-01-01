@@ -3,7 +3,11 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { closeEpic, closeTab, epicRunning, focusTab, listEpics, listTabs, openEpic, openTab, paneIsAsking, typeInto } from "./terminal";
+import { claudeCode } from "../claude-code/harness";
+import { tmux as provider } from "./terminal";
+
+const { closeEpic, closeTab, epicRunning, focusTab, listEpics, listTabs, openEpic, openTab, readPane, typeInto } = provider;
+const paneIsAsking = (pane: string) => claudeCode.isAsking(readPane(pane));
 
 // Runs against a real tmux server of its own (TMUX_TMPDIR), never the user's: the tabs are throwaway
 // `cat` and `sleep` processes.

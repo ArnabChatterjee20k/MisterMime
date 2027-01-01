@@ -8,9 +8,9 @@ import type { ProjectKeyScopes } from "node-appwrite";
 import { HUB_NAME } from "./core/names";
 import { hubJwt, joinEveryone, listAgents } from "./lib/agents";
 import { loadWebSdk, serverClient, type AppwriteServer } from "./lib/appwrite";
-import { readConfig, registerMcp } from "./lib/config";
 import { loadDeployEnv, type DeployEnv } from "./lib/env";
 import { ensureEveryoneTopic, ensurePushProvider } from "./lib/provision";
+import { harness } from "./providers/active";
 
 const FUNCTION_ID = "mistermime-hub";
 const ROOT = resolve(import.meta.dir, "..");
@@ -153,7 +153,7 @@ export async function deploy({ rotateKey = false } = {}) {
   await ensureFunction(server);
   // One key for the machines on the bus. Kept across deploys so they keep working; rotating it cuts off
   // every other machine until it runs the new setup command from the dashboard.
-  const saved = rotateKey ? null : readConfig()?.key;
+  const saved = rotateKey ? null : harness.savedConfig()?.key;
   const key = saved ?? randomBytes(24).toString("base64url");
   await setVariables(server, {
     MIME_KEY: key,
@@ -172,6 +172,6 @@ export async function deploy({ rotateKey = false } = {}) {
   await waitUntilReady(server, deployment.$id);
 
   const hub = await hubUrl(server, env);
-  registerMcp({ hub, key }, process.execPath, EDGE);
+  harness.register({ hub, key }, process.execPath, EDGE);
   return { hub, key };
 }

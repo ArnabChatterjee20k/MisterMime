@@ -4,18 +4,17 @@ import { resolve } from "node:path";
 import { deploy } from "./deploy";
 import { existsSync } from "node:fs";
 import { toAgentName } from "./core/names";
-import { assertEpicName, briefFor, COORDINATOR_TAB, type Delivery, type Epic, MAIN, mainLaunch, placeholderName, readEpic, sessionLaunch, SKILL, updateEpic, writeEpic } from "./lib/epics";
+import { assertEpicName, briefFor, COORDINATOR_TAB, type Delivery, type Epic, MAIN, mainLaunch, placeholderName, readEpic, sessionLaunch, updateEpic, writeEpic } from "./lib/epics";
 import { addOwner, listOwners, removeOwner } from "./lib/agents";
 import { serverClient } from "./lib/appwrite";
-import { hubConfig, readConfig, registerMcp, runClaude, SERVER } from "./lib/config";
+import { hubConfig } from "./lib/config";
 import { loadDeployEnv, useEnvFile } from "./lib/env";
 import { HubClient } from "./lib/hub-client";
 import { INTENTS, type Intent } from "./core/envelope";
-import { attachEpic, closeEpic, epicRunning, listEpics, listTabs, openEpic, openTab, reopenTab } from "./lib/terminal";
-import { hasTranscript, usageReport } from "./lib/usage";
+import { usageReport } from "./lib/usage";
+import { harness, terminal } from "./providers/active";
 
 const EDGE = resolve(import.meta.dir, "mcp/edge.ts");
-const START_COMMAND = `claude --dangerously-load-development-channels server:${SERVER}`;
 
 const USAGE = `mime: talk to the MisterMime hub
 
@@ -44,7 +43,7 @@ const USAGE = `mime: talk to the MisterMime hub
   mime epic stop <name>           close the epic's terminal and every session in it
   mime usage <epic>               what the epic's sessions on this machine used: cost, context size, reloads
 
-Then start any session with:  ${START_COMMAND}`;
+Then start any session with:  ${harness.startCommand}`;
 
 const hub = new HubClient();
 
@@ -88,26 +87,12 @@ function takeSwitch(name: string) {
   return true;
 }
 
-// Channels need Claude Code 2.1.224 or newer.
-const MIN_CLAUDE = [2, 1, 224];
-
-function checkClaudeVersion() {
-  const result = runClaude(["--version"]);
-  if (result.error || result.status !== 0) throw new Error("Could not run `claude`. Install Claude Code and make sure it is on your PATH.");
-  const version = (result.stdout.match(/(\d+)\.(\d+)\.(\d+)/) ?? []).slice(1).map(Number);
-  if (version.length !== 3) return;
-  const [major, minor, patch] = version as [number, number, number];
-  const [wantMajor, wantMinor, wantPatch] = MIN_CLAUDE as [number, number, number];
-  const tooOld = major !== wantMajor ? major < wantMajor : minor !== wantMinor ? minor < wantMinor : patch < wantPatch;
-  if (tooOld) throw new Error(`Claude Code ${version.join(".")} is too old for MisterMime. Run \`claude update\` (needs ${MIN_CLAUDE.join(".")}+).`);
-}
-
 try {
   switch (command) {
     case "deploy": {
       const deployed = await deploy({ rotateKey: args.includes("--rotate-key") });
       const owners = await listOwners(serverClient(loadDeployEnv()));
-      console.log(`\nThe hub is live at ${deployed.hub}\nAdded "${SERVER}" to Claude Code on this machine. Start a session with:\n\n  ${START_COMMAND}\n`);
+      console.log(`\nThe hub is live at ${deployed.hub}\nAdded MisterMime to ${harness.label} on this machine. Start a session with:\n\n  ${harness.startCommand}\n`);
       if (!owners.length) console.log("No one can sign in to the dashboard yet. Add yourself: bun run mime owner add <email>");
       console.log();
       break;
@@ -139,29 +124,28 @@ try {
     case "join": {
       const [address, key] = args;
       if (!address || !key) throw new Error("Usage: mime join <hub-url> <bus-key>. Copy both from the dashboard's setup command.");
-      checkClaudeVersion();
+      harness.check();
       const config = { hub: address.replace(/\/$/, ""), key };
-      // Checks the address and the key before touching Claude Code's config.
+      // Checks the address and the key before touching the harness's config.
       const agents = await new HubClient(config).agents();
-      registerMcp(config, process.execPath, EDGE);
-      console.log(`Joined the bus at ${config.hub} (${agents.length} agents so far).\nStart a session on the bus from any repo with:\n\n  ${START_COMMAND}\n`);
+      harness.register(config, process.execPath, EDGE);
+      console.log(`Joined the bus at ${config.hub} (${agents.length} agents so far).\nStart a session on the bus from any repo with:\n\n  ${harness.startCommand}\n`);
       break;
     }
     case "install": {
-      const config = readConfig();
+      const config = harness.savedConfig();
       if (!config) throw new Error("Nothing to reinstall. Run `bun run mime deploy`, or the setup command from the dashboard.");
-      registerMcp(config, process.execPath, EDGE);
-      console.log(`Registered "${SERVER}" for all your Claude Code sessions.\nStart a session on the bus from any repo with:\n\n  ${START_COMMAND}\n`);
+      harness.register(config, process.execPath, EDGE);
+      console.log(`Registered MisterMime for all your ${harness.label} sessions.\nStart a session on the bus from any repo with:\n\n  ${harness.startCommand}\n`);
       break;
     }
     case "uninstall": {
-      const removed = runClaude(["mcp", "remove", "--scope", "user", SERVER]);
-      console.log(removed.status === 0 ? `Removed "${SERVER}".` : `"${SERVER}" was not registered.`);
+      console.log(harness.unregister() ? "Removed MisterMime." : "MisterMime was not registered.");
       break;
     }
     case "agents": {
       const agents = await hub.agents();
-      if (!agents.length) console.log(`No agents yet. Start a session with: ${START_COMMAND}`);
+      if (!agents.length) console.log(`No agents yet. Start a session with: ${harness.startCommand}`);
       for (const agent of agents) {
         const state = agent.online ? agent.presence?.status ?? "online" : "offline";
         const where = agent.presence?.meta.cwd ? `  ${agent.presence.meta.cwd}` : "";
@@ -194,14 +178,14 @@ try {
     case "main": {
       const agent = toAgentName(takeFlag("name") ?? MAIN);
       const detach = takeSwitch("detach");
-      if (!epicRunning(MAIN)) {
-        checkClaudeVersion();
+      if (!terminal.epicRunning(MAIN)) {
+        harness.check();
         hubConfig();
-        openEpic(MAIN, mainLaunch({ agent, cwd: process.cwd() }));
+        terminal.openEpic(MAIN, mainLaunch({ agent, cwd: process.cwd() }));
         console.log(`Opened the main agent "${agent}" in ${process.cwd()}.`);
       }
-      if (detach) console.log(`Attach with: tmux attach -t mime-${MAIN}`);
-      else attachEpic(MAIN);
+      if (detach) console.log(`Attach with: ${terminal.attachCommand(MAIN)}`);
+      else terminal.attachEpic(MAIN);
       break;
     }
     case "epic": {
@@ -218,7 +202,7 @@ try {
       const restart = action === "restart";
       if (restart && !(target && readEpic(target))) throw new Error(target ? `No saved state for epic "${target}".` : "Usage: mime epic restart <name>");
       if (action === "list") {
-        const open = listEpics();
+        const open = terminal.listEpics();
         if (!open.length) console.log("No epics open. Start one with: mime epic [--name <name>]");
         for (const epic of open) {
           const board = readEpic(epic.epic)?.board;
@@ -228,21 +212,21 @@ try {
       }
       if (action === "stop") {
         if (!target) throw new Error("Usage: mime epic stop <name>");
-        closeEpic(target);
+        terminal.closeEpic(target);
         console.log(`Closed epic "${target}". Its worktrees and saved state are kept; mime epic --name ${target} starts it again.`);
         break;
       }
       if (action && !restart) throw new Error(`Unknown "mime epic ${action}". Name an epic with --name ${action}; see mime help.`);
       const name = restart ? target! : (given ?? placeholderName());
       assertEpicName(name);
-      const running = epicRunning(name);
-      const coordinatorTab = listTabs(name).find((tab) => tab.name === COORDINATOR_TAB);
+      const running = terminal.epicRunning(name);
+      const coordinatorTab = terminal.listTabs(name).find((tab) => tab.name === COORDINATOR_TAB);
       if (!running || restart || coordinatorTab?.dead) {
-        checkClaudeVersion();
+        harness.check();
         hubConfig();
         const saved = readEpic(name);
         const last = fresh ? undefined : saved?.coordinatorSessions?.at(-1);
-        const resume = last !== undefined && hasTranscript(last);
+        const resume = last !== undefined && harness.canResume(last);
         const sessionId = resume ? last : randomUUID();
         // The epic works in the folder it is opened from; a resumed one keeps the folder it started in.
         const state: Epic = {
@@ -263,14 +247,14 @@ try {
         const brief = existsSync(briefFor(name)) ? briefFor(name) : undefined;
         const prompt = resume
           ? `Your session was restarted as the coordinator of epic "${name}". Check workers, then go on.${board ? ` Board: ${board}` : ""}`
-          : `${SKILL.coordinator} ${board ?? brief ?? state.board ?? ""}`.trim();
+          : `${harness.skillPrompt("epic-coordinator")} ${board ?? brief ?? state.board ?? ""}`.trim();
         const launch = sessionLaunch({ epic: name, tab: COORDINATOR_TAB, role: "coordinator", cwd: state.repo, delivery: state.delivery, prompt, lead: state.lead, sessionId, resume });
         const from = resume ? " (its conversation continues)" : saved ? " (resumed from saved state)" : "";
-        if (!running) openEpic(name, launch);
-        else if (coordinatorTab) reopenTab(name, launch);
-        else openTab(name, launch);
+        if (!running) terminal.openEpic(name, launch);
+        else if (coordinatorTab) terminal.reopenTab(name, launch);
+        else terminal.openTab(name, launch);
         console.log(`${running ? "Restarted the coordinator of" : "Opened"} epic "${name}" in ${state.repo}${running ? "" : " with its coordinator"}${from}.`);
-        const strays = running ? listTabs(name).filter((tab) => tab.name !== COORDINATOR_TAB && !state.workers[tab.name]).map((tab) => tab.name) : [];
+        const strays = running ? terminal.listTabs(name).filter((tab) => tab.name !== COORDINATOR_TAB && !state.workers[tab.name]).map((tab) => tab.name) : [];
         if (strays.length) console.log(`Tabs mime did not start: ${strays.join(", ")}. Close any that is the old coordinator.`);
       } else if (maxWorkers !== undefined) {
         updateEpic(name, (state) => {
@@ -278,8 +262,9 @@ try {
         });
         console.log(`Epic "${name}" may now run ${maxWorkers} workers at once.`);
       }
-      if (detach) console.log(`Attach with: tmux attach -t mime-${name}   (iTerm2 native tabs: tmux -CC attach -t mime-${name})`);
-      else attachEpic(name);
+      const tip = terminal.attachTip?.(name);
+      if (detach) console.log(`Attach with: ${terminal.attachCommand(name)}${tip ? `   (${tip})` : ""}`);
+      else terminal.attachEpic(name);
       break;
     }
     case "usage": {
