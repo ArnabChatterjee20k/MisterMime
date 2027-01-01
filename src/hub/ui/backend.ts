@@ -1,6 +1,6 @@
-import type { Envelope } from "../../lib/envelope";
-import type { AgentStatus, SendInput } from "../../lib/hub-client";
-import type { PresenceEntry } from "../../lib/presence";
+import type { Envelope } from "../../core/envelope";
+import type { AgentStatus, SendInput } from "../../core/hub";
+import type { PresenceEntry } from "../../core/presence";
 
 // Everything the dashboard needs from outside the page. appwrite.ts is the real one; the local dev mode
 // (src/hub/dev) passes in a fake. Whoever renders <App> chooses, so production never refers to the fake.

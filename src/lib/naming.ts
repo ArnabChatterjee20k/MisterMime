@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { basename } from "node:path";
-import { toAgentName } from "./agents";
+import { toAgentName } from "../core/names";
 
 function gitBranch(cwd: string) {
   try {

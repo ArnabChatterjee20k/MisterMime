@@ -1,7 +1,7 @@
-import type { Envelope } from "../../lib/envelope";
-import type { AgentStatus } from "../../lib/hub-client";
-import { toMembership } from "../../lib/membership";
-import type { PresenceMeta } from "../../lib/presence";
+import type { Envelope } from "../../core/envelope";
+import type { AgentStatus } from "../../core/hub";
+import { toMembership } from "../../core/membership";
+import type { PresenceMeta } from "../../core/presence";
 import type { Account, Backend, LiveHandlers } from "../ui/backend";
 import type { Scenario } from "./scenarios";
 

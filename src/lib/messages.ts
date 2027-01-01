@@ -1,26 +1,12 @@
-import { randomUUID } from "node:crypto";
 import { ID, Query } from "node-appwrite";
+import { EVERYONE, HUMAN, type Envelope } from "../core/envelope";
+import { HUB_NAME } from "../core/names";
+import { LOOK_BACK, waiting } from "../core/needs";
+import { findEnvelope, fromNotification } from "../providers/appwrite/payload";
+import { nameFor, userIdFor } from "../providers/appwrite/records";
 import type { AppwriteServer } from "./appwrite";
-import { HUB_NAME, nameFor, userIdFor } from "./agents";
-import { LOOK_BACK, waiting } from "./needs";
 import { listAll } from "./pages";
 import { EVERYONE_TOPIC } from "./provision";
-import { EVERYONE, findEnvelope, fromNotification, HUMAN, INTENTS, type Envelope, type Intent } from "./envelope";
-
-export { EVERYONE, HUMAN, INTENTS, parsePush, type Envelope, type Intent } from "./envelope";
-
-export function envelope(input: { from: string; to: string; body: string; intent?: Intent; thread?: string; epic?: string }): Envelope {
-  return {
-    id: randomUUID(),
-    from: input.from,
-    to: input.to,
-    thread: input.thread || "direct",
-    intent: input.intent && INTENTS.includes(input.intent) ? input.intent : "ask",
-    body: input.body,
-    ts: new Date().toISOString(),
-    ...(input.epic ? { epic: input.epic } : {}),
-  };
-}
 
 // Delivers through Appwrite Push to each recipient's own `users/<id>` topic, or to the everyone topic.
 // The broker holds messages for offline recipients (QoS 1) and replays them when they reconnect.

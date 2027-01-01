@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { fakeAppwrite } from "../hub/fake-appwrite";
 import { createCredentials, listAgents, saveMembership } from "./agents";
-import { toMembership } from "./membership";
+import { toMembership } from "../core/membership";
 
 const NONE = { epic: null, role: null };
 

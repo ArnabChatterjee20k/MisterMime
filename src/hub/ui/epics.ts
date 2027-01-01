@@ -1,5 +1,5 @@
-import type { AgentStatus } from "../../lib/hub-client";
-import type { Envelope } from "../../lib/messages";
+import type { AgentStatus } from "../../core/hub";
+import type { Envelope } from "../../core/envelope";
 import type { RobotStatus } from "./components/Robot";
 import { groupByEpic, pluralize, robotStatus, type EpicMember, type Need, type SortedNeeds } from "./model";
 

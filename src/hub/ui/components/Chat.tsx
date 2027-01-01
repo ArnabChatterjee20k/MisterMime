@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { AgentStatus, SendInput } from "../../../lib/hub-client";
-import type { Envelope } from "../../../lib/messages";
+import type { AgentStatus, SendInput } from "../../../core/hub";
+import type { Envelope } from "../../../core/envelope";
 import { broadcasts, conversationWith, dayOf, EVERYONE, robotStatus, STATUS_COLOR, statusText, type Requests } from "../model";
 import { epicHref, type View } from "../route";
 import { SendIcon } from "./Icons";

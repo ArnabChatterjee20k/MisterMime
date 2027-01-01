@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { Envelope } from "../../lib/envelope";
+import type { Envelope } from "../../core/envelope";
 import { mergeMessages } from "./hub";
 import { retryDelay } from "./live";
 

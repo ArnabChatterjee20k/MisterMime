@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import type { Envelope } from "../../../lib/envelope";
-import type { SendInput } from "../../../lib/hub-client";
+import type { Envelope } from "../../../core/envelope";
+import type { SendInput } from "../../../core/hub";
 import { EVERYONE, INTENT_STYLE, pluralize, when, YOU, type Need, type Requests } from "../model";
 import { agentHref } from "../route";
 import { rowKey, rowsOf, shortened, type Row } from "../rows";

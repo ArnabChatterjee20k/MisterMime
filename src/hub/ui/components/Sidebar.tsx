@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { AgentStatus } from "../../../lib/hub-client";
+import type { AgentStatus } from "../../../core/hub";
 import { waitingText, type Epic, type Team } from "../epics";
 import type { HubStatus } from "../hub";
 import { pluralize, robotStatus } from "../model";

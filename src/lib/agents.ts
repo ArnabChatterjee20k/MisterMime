@@ -1,45 +1,12 @@
 import { AppwriteException, ID, MessagingProviderType, Query } from "node-appwrite";
+import { toMembership, type Membership } from "../core/membership";
+import { HUB_NAME, isAgentName } from "../core/names";
+import { AGENT_ID_PREFIX, AGENT_LABEL, JWT_SECONDS, nameFor, OWNER_LABEL, userIdFor } from "../providers/appwrite/records";
 import type { AppwriteServer } from "./appwrite";
-import { toMembership, type Membership } from "./membership";
 import { listAll } from "./pages";
 import { EVERYONE_TOPIC } from "./provision";
 
-// Agents are Appwrite users in the user's own project. The prefix and label keep them apart from
-// the project's real users.
-const ID_PREFIX = "mm-";
-const LABEL = "mistermime";
-const NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/;
-
-export const HUB_NAME = "hub";
-
-// People with this label can sign in to the dashboard. Labels are alphanumeric only.
-export const OWNER_LABEL = "mimeowner";
-
 export type Role = "agent" | "hub";
-
-export const userIdFor = (name: string) => ID_PREFIX + name;
-
-export const nameFor = (userId: string) =>
-  userId.startsWith(ID_PREFIX) ? userId.slice(ID_PREFIX.length) : null;
-
-export const isAgentName = (name: string) => NAME.test(name) && name !== HUB_NAME;
-
-// Turns any string into a valid agent name: lowercase, invalid characters become "-", max 32.
-export function toAgentName(raw: string) {
-  const name = raw
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]+/g, "-")
-    .replace(/^[-_]+|[-_]+$/g, "")
-    .slice(0, 32)
-    .replace(/[-_]+$/, "");
-  return isAgentName(name) ? name : "agent";
-}
-
-export function assertAgentName(name: string) {
-  if (!NAME.test(name) || name === HUB_NAME) {
-    throw new Error(`Invalid agent name "${name}": lowercase letters, digits, - or _, max 32, not "${HUB_NAME}"`);
-  }
-}
 
 // Agents sign in through the hub, which holds the project's API key. Each Claude Code session runs its
 // own MCP process, so that process is the agent: no per-agent token is needed.
@@ -51,13 +18,9 @@ async function ensureUser(server: AppwriteServer, name: string, role: Role) {
     if (!(error instanceof AppwriteException) || error.code !== 404) throw error;
   }
   const user = await server.users.create({ userId, name });
-  await server.users.updateLabels({ userId, labels: [LABEL, role] });
+  await server.users.updateLabels({ userId, labels: [AGENT_LABEL, role] });
   return user;
 }
-
-// A JWT lasts at most an hour, so holders refresh it well before then.
-export const JWT_SECONDS = 3600;
-export const JWT_REFRESH_MS = 45 * 60 * 1000;
 
 // Credentials for one running client. Push uses the session: it outlives reconnects, and the SDK
 // reuses the original CONNECT credentials when mqtt.js reconnects on its own. Realtime uses the
@@ -138,15 +101,15 @@ export type AgentRecord = { name: string; createdAt: string; membership: Members
 export async function listAgents(server: AppwriteServer): Promise<AgentRecord[]> {
   const users = await listAll(
     async (queries) => (await server.users.list({ queries })).users,
-    [Query.startsWith("$id", ID_PREFIX)],
+    [Query.startsWith("$id", AGENT_ID_PREFIX)],
   );
   return users
-    .filter((user) => user.labels.includes(LABEL) && user.labels.includes("agent"))
+    .filter((user) => user.labels.includes(AGENT_LABEL) && user.labels.includes("agent"))
     .map((user) => ({ name: nameFor(user.$id)!, createdAt: user.$createdAt, membership: storedMembership(user.prefs) }));
 }
 
 export async function agentExists(server: AppwriteServer, name: string) {
-  if (!NAME.test(name)) return false;
+  if (!isAgentName(name)) return false;
   try {
     const user = await server.users.get({ userId: userIdFor(name) });
     return user.labels.includes("agent");

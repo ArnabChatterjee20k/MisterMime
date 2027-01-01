@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import type { AgentStatus } from "../../lib/hub-client";
-import type { Envelope } from "../../lib/messages";
+import type { AgentStatus } from "../../core/hub";
+import type { Envelope } from "../../core/envelope";
 import { ago, busiestFirst, splitName, stateCounts, teamOf } from "./epics";
 import { pendingNeeds, sortNeeds } from "./model";
 

@@ -2,7 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Account, Client } from "node-appwrite";
-import { OWNER_LABEL } from "../lib/agents";
+import { OWNER_LABEL } from "../providers/appwrite/records";
 import { serverClient } from "../lib/appwrite";
 import { createHub } from "./api";
 

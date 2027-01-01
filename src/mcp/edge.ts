@@ -14,13 +14,15 @@ import { appendFileSync } from "node:fs";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { JWT_REFRESH_MS, toAgentName } from "../lib/agents";
+import { toAgentName } from "../core/names";
+import { JWT_REFRESH_MS } from "../providers/appwrite/records";
 import { resolve } from "node:path";
 import { agentFor, assertEpicName, assertTabName, COORDINATOR_TAB, leadName, MAX_WORKERS, placeholderName, readEpic, renameEpicState, retireWorker, sessionLaunch, SKILL, updateEpic, writeBrief, writeEpic, writeMainAgent } from "../lib/epics";
 import { closeTab, epicOfPane, epicRunning, focusTab, listEpics, listTabs, openEpic, openTab, paneIsAsking, renameEpicSession, typeInto } from "../lib/terminal";
 import { agentClients, type WebSdk } from "../lib/appwrite";
 import { HubClient } from "../lib/hub-client";
-import { EVERYONE, HUMAN, INTENTS, parsePush, type Envelope, type Intent } from "../lib/messages";
+import { EVERYONE, HUMAN, INTENTS, type Envelope, type Intent } from "../core/envelope";
+import { parsePush } from "../providers/appwrite/payload";
 import { defaultAgentName } from "../lib/naming";
 import { announce } from "../lib/presence";
 
