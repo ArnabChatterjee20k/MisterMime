@@ -16,8 +16,11 @@ const tabTarget = (epic: string, name: string) => `${sessionTarget(epic)}:=${nam
 
 // The environment is passed on purpose: Bun hands a child the environment the process started with,
 // not later changes to process.env, and TMUX_TMPDIR there decides which tmux server is used.
+//
+// -u: outside a UTF-8 locale tmux prints tabs and any non-ASCII character as "_". That would break the
+// tab-separated lists below, and hide the "❯" that paneIsAsking looks for.
 function tmux(args: string[]) {
-  const result = spawnSync("tmux", args, { encoding: "utf8", env: process.env });
+  const result = spawnSync("tmux", ["-u", ...args], { encoding: "utf8", env: process.env });
   if (result.error) throw new Error("tmux is not installed. Install it with `brew install tmux` (macOS) or your package manager.");
   return result;
 }
