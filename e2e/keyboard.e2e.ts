@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { GRACE_MS } from "../src/hub/ui/live";
-import { agentLink, bus, expect, freezeAt, menu, NOW, open, test } from "./dashboard";
+import { agentLink, bus, expect, freezeAt, menu, NOW, open, openTimed, test } from "./dashboard";
 
 const PHONE = { width: 390, height: 844 };
 const title = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
@@ -107,7 +107,7 @@ test("search works with Tab, Enter and Escape", async ({ page }) => {
 
 test("the focus is not lost when Try again goes away", async ({ page }) => {
   await page.clock.install({ time: NOW });
-  await open(page, "disconnected");
+  await openTimed(page, "disconnected");
   await page.clock.runFor(GRACE_MS + 1000);
   await page.getByRole("button", { name: "Try again" }).focus();
   await bus.connected(page, true);

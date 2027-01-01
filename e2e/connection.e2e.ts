@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { ANSWER_MS, GRACE_MS, RENEW_MS, SLEPT_MS } from "../src/hub/ui/live";
-import { bus, expect, menu, NOW, open, test } from "./dashboard";
+import { bus, expect, menu, NOW, open, openTimed, test } from "./dashboard";
 
 // The page's timers only move when a test moves them.
 test.beforeEach(({ page }) => page.clock.install({ time: NOW }));
@@ -10,7 +10,7 @@ const status = (page: Page) => page.getByRole("main").getByRole("status").first(
 const retry = (page: Page) => page.locator(".connection").getByRole("button");
 
 async function openLive(page: Page, at = "") {
-  await open(page, "epic", at);
+  await openTimed(page, "epic", at);
   await page.clock.runFor(100);
   expect(await bus.connections(page)).toEqual({ open: 1, tried: 1 });
 }
@@ -26,12 +26,12 @@ for (const [at, empty] of [
     await page.clock.runFor(3000);
     await expect(page.getByText("Loading messages…")).toHaveCount(0);
 
-    await open(page, "errors", at);
+    await openTimed(page, "errors", at);
     await page.clock.runFor(100);
     await expect(page.getByText("The messages couldn't be loaded.")).toBeVisible();
     await expect(page.getByText(empty)).toHaveCount(0);
 
-    await open(page, "empty", at);
+    await openTimed(page, "empty", at);
     await page.clock.runFor(100);
     await expect(page.getByText(empty)).toBeVisible();
   });
@@ -39,7 +39,7 @@ for (const [at, empty] of [
 
 // The first read has been answered, and the live connection isn't open yet.
 async function openConnecting(page: Page) {
-  await open(page, "connecting");
+  await openTimed(page, "connecting");
   await page.clock.runFor(1000);
   await expect(page.getByRole("article")).toContainText("atlas-coordinator");
   expect(await bus.connections(page)).toEqual({ open: 0, tried: 1 });
@@ -71,7 +71,7 @@ test("treats a failed read after the connection opened like any other", async ({
 });
 
 test("offers a retry when nothing could be loaded, and recovers", async ({ page }) => {
-  await open(page, "errors");
+  await openTimed(page, "errors");
   await page.clock.runFor(100);
   await expect(status(page)).toContainText("The hub didn't answer");
   await expect(page.getByText("The agents couldn't be loaded.")).toBeVisible();

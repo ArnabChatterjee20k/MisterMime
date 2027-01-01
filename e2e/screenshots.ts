@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { GRACE_MS } from "../src/hub/ui/live";
-import { expect, freezeAt, NOW, open, test } from "./dashboard";
+import { expect, freezeAt, NOW, open, openTimed, test } from "./dashboard";
 
 // Pictures of the main scenarios, for comparing the design before and after a change:
 //   bun run screenshots                    into screenshots/
@@ -43,7 +43,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
         // These depend on how much time has passed.
         const timed = ["slow", "disconnected"].includes(scenario);
         if (timed) await page.clock.install({ time: NOW });
-        await open(page, scenario, at);
+        await (timed ? openTimed : open)(page, scenario, at);
         // Long enough for a lost connection to be shown.
         if (scenario === "disconnected") await page.clock.runFor(GRACE_MS + 1000);
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

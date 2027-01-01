@@ -48,6 +48,8 @@ test("replies to a question and a blocker, on a thread of their own", async ({ p
 test("a failed send keeps the item and the draft, and says why", async ({ page }) => {
   await open(page, "epic");
   await ask(page, "Which color?");
+  // Failing before the first read would leave nothing to answer.
+  await expect(item(page, "Which color?")).toBeVisible();
   await bus.failing(page, true);
   await reply(page, "Which color?").fill("Blue");
   await reply(page, "Which color?").press("Enter");
