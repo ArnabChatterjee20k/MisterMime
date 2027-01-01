@@ -1,4 +1,4 @@
-import type { AgentStatus } from "../../../lib/hub-client";
+import type { AgentStatus } from "../../../core/hub";
 import { splitName } from "../epics";
 import { STATUS_COLOR, pluralize, robotStatus, statusText } from "../model";
 import { agentHref } from "../route";

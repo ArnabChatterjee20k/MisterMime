@@ -1,11 +1,11 @@
-import type { AgentStatus } from "../../lib/hub-client";
-import type { Envelope, Intent } from "../../lib/messages";
-import { toMembership } from "../../lib/membership";
-import { LOOK_BACK, waiting } from "../../lib/needs";
-import type { EpicRole, PresenceEntry } from "../../lib/presence";
+import type { AgentStatus } from "../../core/hub";
+import type { Envelope, Intent } from "../../core/envelope";
+import { toMembership } from "../../core/membership";
+import { LOOK_BACK, waiting } from "../../core/needs";
+import type { EpicRole, PresenceEntry } from "../../core/presence";
 import type { RobotStatus } from "./components/Robot";
 
-export { isAnswered } from "../../lib/needs";
+export { isAnswered } from "../../core/needs";
 
 export const YOU = "you";
 export const EVERYONE = "*";
@@ -54,7 +54,7 @@ export const INTENT_STYLE: Record<Intent, { label: string; bg: string; fg: strin
 
 export type Need = { message: Envelope };
 
-// Every request without an answer, newest first. lib/needs.ts says what counts as an answer. What the page
+// Every request without an answer, newest first. core/needs.ts says what counts as an answer. What the page
 // lists and counts is decided by sortNeeds.
 export const pendingNeeds = (messages: Envelope[]): Need[] =>
   waiting(messages)

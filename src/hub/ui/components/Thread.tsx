@@ -1,6 +1,6 @@
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { AgentStatus, SendInput } from "../../../lib/hub-client";
-import type { Envelope } from "../../../lib/messages";
+import type { AgentStatus, SendInput } from "../../../core/hub";
+import type { Envelope } from "../../../core/envelope";
 import { dayOf, pluralize, robotStatus, YOU, type Requests } from "../model";
 import { NoMessages } from "./ConnectionStatus";
 import { MessageRows, useRows } from "./Message";

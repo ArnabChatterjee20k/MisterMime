@@ -3,14 +3,14 @@ import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { deploy } from "./deploy";
 import { existsSync } from "node:fs";
-import { toAgentName } from "./lib/agents";
+import { toAgentName } from "./core/names";
 import { assertEpicName, briefFor, COORDINATOR_TAB, type Delivery, type Epic, MAIN, mainLaunch, placeholderName, readEpic, sessionLaunch, SKILL, updateEpic, writeEpic } from "./lib/epics";
 import { addOwner, listOwners, removeOwner } from "./lib/agents";
 import { serverClient } from "./lib/appwrite";
 import { hubConfig, readConfig, registerMcp, runClaude, SERVER } from "./lib/config";
 import { loadDeployEnv, useEnvFile } from "./lib/env";
 import { HubClient } from "./lib/hub-client";
-import { INTENTS, type Intent } from "./lib/messages";
+import { INTENTS, type Intent } from "./core/envelope";
 import { attachEpic, closeEpic, epicRunning, listEpics, listTabs, openEpic, openTab, reopenTab } from "./lib/terminal";
 import { hasTranscript, usageReport } from "./lib/usage";
 

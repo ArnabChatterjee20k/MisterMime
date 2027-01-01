@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import type { AgentStatus } from "../../../lib/hub-client";
-import type { Envelope } from "../../../lib/messages";
+import type { AgentStatus } from "../../../core/hub";
+import type { Envelope } from "../../../core/envelope";
 import { ago, type Epic, type Team } from "../epics";
 import type { HubStatus, PresenceEvent } from "../hub";
 import { EVERYONE, pluralize } from "../model";

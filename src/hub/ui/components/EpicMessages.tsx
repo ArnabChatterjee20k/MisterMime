@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import type { Envelope } from "../../../lib/messages";
+import type { Envelope } from "../../../core/envelope";
 import { dayOf, pluralize, type Requests } from "../model";
 import { NoMessages } from "./ConnectionStatus";
 import { MessageRows, useRows } from "./Message";

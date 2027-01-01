@@ -1,6 +1,6 @@
-import type { Envelope } from "../../../lib/envelope";
-import type { SendInput } from "../../../lib/hub-client";
-import { answerTo } from "../../../lib/needs";
+import type { Envelope } from "../../../core/envelope";
+import type { SendInput } from "../../../core/hub";
+import { answerTo } from "../../../core/needs";
 import { answerFor, updateAnswer, useAnswer } from "../answers";
 import type { Need } from "../model";
 

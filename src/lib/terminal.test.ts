@@ -98,6 +98,23 @@ test("a pane showing a numbered choice counts as asking, a plain prompt does not
   expect(paneIsAsking(pane("idle"))).toBe(false);
 });
 
+test("tabs and permission prompts are read the same outside a UTF-8 locale", () => {
+  const saved = { LC_ALL: process.env.LC_ALL, LANG: process.env.LANG };
+  process.env.LC_ALL = process.env.LANG = "C";
+  try {
+    expect(listEpics().find((open) => open.epic === epic)?.tabs).toBeGreaterThan(0);
+    const asking = listTabs(epic).find((tab) => tab.name === "asking");
+    expect(asking).toBeDefined();
+    // Missing this prompt would let a typed message's Enter answer it.
+    expect(paneIsAsking(asking!.pane)).toBe(true);
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
 test("the tests run on their own tmux server, not the user's", () => {
   const socket = tmux(["display-message", "-p", "-t", `=mime-${epic}`, "#{socket_path}"]).stdout.trim();
   expect(socket.startsWith(realpathSync(process.env.TMUX_TMPDIR!))).toBe(true);

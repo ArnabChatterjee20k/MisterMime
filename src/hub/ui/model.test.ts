@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import type { AgentStatus } from "../../lib/hub-client";
-import type { PresenceMeta } from "../../lib/presence";
-import { toMembership } from "../../lib/membership";
-import { LOOK_BACK } from "../../lib/needs";
+import type { AgentStatus } from "../../core/hub";
+import type { PresenceMeta } from "../../core/presence";
+import { toMembership } from "../../core/membership";
+import { LOOK_BACK } from "../../core/needs";
 import { addDismissed, groupByEpic, removeDismissed, sortNeeds, withPresence, type Need } from "./model";
 
 const agent = (name: string, meta?: Partial<PresenceMeta>): AgentStatus => ({

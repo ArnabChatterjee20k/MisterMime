@@ -1,10 +1,14 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { agentExists, createCredentials, HUB_NAME, hubJwt, isAgentName, listAgents, refreshJwt, removeAgent, saveMembership } from "../lib/agents";
+import { HUB_NAME, isAgentName } from "../core/names";
+import { agentExists, createCredentials, hubJwt, listAgents, refreshJwt, removeAgent, saveMembership } from "../lib/agents";
 import type { AppwriteServer } from "../lib/appwrite";
-import type { AgentStatus, ConnectInput, ConnectResponse, SendInput } from "../lib/hub-client";
-import { deliver, envelope, EVERYONE, history, HUMAN } from "../lib/messages";
-import { toMembership, type Membership } from "../lib/membership";
-import { listPresence, type PresenceEntry } from "../lib/presence";
+import type { AgentStatus, ConnectInput, SendInput } from "../core/hub";
+import type { ConnectResponse } from "../lib/hub-client";
+import { envelope, EVERYONE, HUMAN } from "../core/envelope";
+import { deliver, history } from "../lib/messages";
+import { toMembership, type Membership } from "../core/membership";
+import type { PresenceEntry } from "../core/presence";
+import { listPresence } from "../lib/presence";
 
 export type HubConfig = {
   server: AppwriteServer;

@@ -280,6 +280,18 @@ The browser tests start their own server on a free port, so they can run beside 
 `e2e/keyboard.e2e.ts` covers the keyboard, focus and announcements: add a new view to both.
 `SCREENSHOTS=<folder>` changes where the pictures go.
 
+## How the code is organized
+
+| Folder | What it holds | May import |
+|---|---|---|
+| `src/core` | Messages, names, presence, and what waits for you | Only `src/core`: no vendor, no Node |
+| `src/providers` | One folder per vendor. `appwrite` holds the record and message formats so far | `src/core` and that vendor |
+| `src/hub/ui` | The dashboard | `src/core` and the Appwrite formats |
+| `src/lib`, `src/mcp`, `src/hub`, `src/cli.ts` | Everything not moved yet | Anything |
+
+`src/architecture.test.ts` checks these rules. It also lists the files outside `src/providers` that still use an
+Appwrite SDK: take one off when it moves, and never add one. CI runs the type check and all tests on every pull request.
+
 ## Commands
 
 | Command | What it does |

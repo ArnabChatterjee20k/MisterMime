@@ -38,6 +38,13 @@ export const bus = {
   connections: (page: Page) => page.evaluate(() => window.mimeDev.connections()),
 };
 
+// `open`, for a test that moves the page's clock. Waits until the dashboard has asked the hub for
+// something: moving the clock before that runs none of its timers, and the test fails at random.
+export async function openTimed(page: Page, scenario: string, at = "") {
+  await open(page, scenario, at);
+  await expect.poll(async () => (await bus.connections(page)).tried).toBeGreaterThan(0);
+}
+
 // An agent in a list. Its label is "<name>, <status>, <new messages>, worker", as far as each applies.
 export const agentLink = (page: Page, name: string) => page.getByRole("main").getByRole("link", { name: new RegExp(`^${name}, `) });
 

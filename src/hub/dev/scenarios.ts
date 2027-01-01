@@ -1,7 +1,7 @@
-import type { Envelope } from "../../lib/envelope";
-import type { AgentStatus } from "../../lib/hub-client";
-import { toMembership } from "../../lib/membership";
-import type { EpicRole, PresenceStatus } from "../../lib/presence";
+import type { Envelope } from "../../core/envelope";
+import type { AgentStatus } from "../../core/hub";
+import { toMembership } from "../../core/membership";
+import type { EpicRole, PresenceStatus } from "../../core/presence";
 import type { Account } from "../ui/backend";
 
 // Invented data for the local dashboard and its browser tests. This repo is public: never paste real

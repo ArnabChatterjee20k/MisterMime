@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { Envelope } from "../../lib/envelope";
+import type { Envelope } from "../../core/envelope";
 import { rowsOf, shortened } from "./rows";
 
 const message = (id: string, extra: Partial<Envelope> = {}): Envelope => ({

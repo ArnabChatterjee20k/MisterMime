@@ -1,6 +1,6 @@
 import { AppwriteException } from "node-appwrite";
 import type { AppwriteServer } from "../lib/appwrite";
-import type { PresenceMeta } from "../lib/presence";
+import type { PresenceMeta } from "../core/presence";
 
 type FakeUser = { $id: string; $createdAt: string; name: string; labels: string[]; prefs: Record<string, unknown> };
 

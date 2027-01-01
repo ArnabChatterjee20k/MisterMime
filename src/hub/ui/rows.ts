@@ -1,4 +1,4 @@
-import type { Envelope } from "../../lib/envelope";
+import type { Envelope } from "../../core/envelope";
 import { YOU } from "./model";
 
 // One entry of a conversation: a message, or a run of progress reports shown as one line.

@@ -1,5 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
-import type { AgentStatus, ConnectInput, ConnectResponse } from "../lib/hub-client";
+import type { AgentStatus, ConnectInput } from "../core/hub";
+import type { ConnectResponse } from "../lib/hub-client";
 import { createHub } from "./api";
 import { fakeAppwrite } from "./fake-appwrite";
 

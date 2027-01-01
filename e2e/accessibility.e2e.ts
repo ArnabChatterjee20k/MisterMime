@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { GRACE_MS } from "../src/hub/ui/live";
-import { expect, menu, NOW, open, test } from "./dashboard";
+import { expect, menu, NOW, open, openTimed, test } from "./dashboard";
 
 const SIZES = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } };
 
@@ -95,7 +95,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
 
     test("the connection warning passes axe", async ({ page }) => {
       await page.clock.install({ time: NOW });
-      await open(page, "disconnected");
+      await openTimed(page, "disconnected");
       await page.clock.runFor(GRACE_MS + 1000);
       await expect(page.getByText(/^Connection lost/)).toBeVisible();
       await check(page, "connection lost");

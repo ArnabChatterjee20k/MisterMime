@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
-import type { AgentStatus } from "../../../lib/hub-client";
+import type { AgentStatus } from "../../../core/hub";
 import { waitingText, type Team } from "../epics";
 import { pluralize, type SortedNeeds } from "../model";
 import { openView, epicHref } from "../route";

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { toAgentName } from "./agents";
+import { toAgentName } from "../core/names";
 import { SERVER } from "./config";
 import type { Launch } from "./terminal";
 

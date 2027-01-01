@@ -1,10 +1,8 @@
 import { Account, AppwriteException, Channel, Client, Push, Realtime, type Models } from "appwrite";
-import { parsePush } from "../../lib/envelope";
-import type { PresenceEntry, RawPresence } from "../../lib/presence";
+import { parsePush } from "../../providers/appwrite/payload";
+import { OWNER_LABEL, toPresenceEntry, type RawPresence } from "../../providers/appwrite/records";
 import { Unauthorized, type Auth, type Backend, type Hub, type LiveHandlers } from "./backend";
 
-// Must match OWNER_LABEL in lib/agents.ts (that module is server-only).
-const OWNER_LABEL = "mimeowner";
 // Appwrite JWTs last 15 minutes; make a new one well before that.
 const JWT_REUSE_MS = 10 * 60 * 1000;
 
@@ -89,15 +87,6 @@ function appwriteHub(token: Token): Hub {
   };
 }
 
-// Agents are Appwrite users named `mm-<agent>`.
-const agentName = (userId: string) => (userId.startsWith("mm-") ? userId.slice(3) : null);
-
-function toEntry(raw: RawPresence): PresenceEntry | null {
-  const name = agentName(raw.userId);
-  if (!name) return null;
-  return { name, status: raw.status ?? "online", meta: (raw.metadata ?? {}) as PresenceEntry["meta"], updatedAt: raw.$updatedAt };
-}
-
 // The hub only answers requests. Everything live comes straight from Appwrite, as the hub's user:
 // presence over Realtime, and new messages over Push (the hub's user gets a copy of every message).
 //
@@ -132,7 +121,7 @@ function live(token: Token, on: LiveHandlers) {
     realtime.onClose(() => lost(new Error("Realtime closed")));
     realtime.onError((error) => lost(error));
     await realtime.subscribe(Channel.presences(), (event) => {
-      const entry = toEntry(event.payload as RawPresence);
+      const entry = toPresenceEntry(event.payload as RawPresence);
       if (entry) on.presence(entry, !event.events.some((name) => name.endsWith(".delete")));
     });
     if (closed) return;
