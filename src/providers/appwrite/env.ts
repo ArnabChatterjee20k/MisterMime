@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 const REQUIRED = ["APPWRITE_ENDPOINT", "APPWRITE_PROJECT_ID", "APPWRITE_API_KEY"] as const;
 
 // What `mime deploy` needs from .env. The deployed hub gets its own key from Appwrite.
-export type DeployEnv = {
+export type AppwriteEnv = {
   endpoint: string;
   projectId: string;
   apiKey: string;
@@ -11,7 +11,7 @@ export type DeployEnv = {
   functionsDomain?: string;
 };
 
-export function loadDeployEnv(): DeployEnv {
+export function loadAppwriteEnv(): AppwriteEnv {
   const missing = REQUIRED.filter((key) => !process.env[key]);
   if (missing.length) {
     throw new Error(`Missing ${missing.join(", ")}. Copy .env.example to .env and fill it in.`);

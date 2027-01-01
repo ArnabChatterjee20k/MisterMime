@@ -1,5 +1,5 @@
 import type { Usage } from "../core/harness";
-import { harness } from "../providers/active";
+import { harness } from "../providers/active/machine";
 import { agentFor, COORDINATOR_TAB, type Epic } from "./epics";
 
 // What an epic's sessions used, as far as the harness can tell on this machine.

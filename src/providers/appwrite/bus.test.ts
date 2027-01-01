@@ -1,20 +1,22 @@
 import { expect, test } from "bun:test";
-import { fakeAppwrite } from "../hub/fake-appwrite";
-import { HUB_NAME } from "../core/names";
-import { envelope, HUMAN, type Intent } from "../core/envelope";
-import { deliver, history, RECENT } from "./messages";
-import { LOOK_BACK } from "../core/needs";
+import { fakeAppwrite } from "./fake";
+import { HUB_NAME } from "../../core/names";
+import { envelope, HUMAN, type Intent } from "../../core/envelope";
+import { RECENT, worthShowing } from "../../core/history";
+import { appwriteBus } from "./bus";
+import { LOOK_BACK } from "../../core/needs";
 
 function bus() {
   const appwrite = fakeAppwrite();
+  const { deliver, history } = appwriteBus({ server: appwrite.server, endpoint: "", hubEndpoint: "", projectId: "", pushProvider: "push" });
   const send = async (from: string, to: string, body: string, intent: Intent = "report") =>
-    deliver(appwrite.server, envelope({ from, to, body, intent, thread: "colors" }), { users: [to === HUMAN ? HUB_NAME : to] });
+    deliver(envelope({ from, to, body, intent, thread: "colors" }), { agents: [to === HUMAN ? HUB_NAME : to] });
   const chatter = async (count: number) => {
     for (let index = 0; index < count; index++) await send("atlas-search", "atlas-tiles", `chatter ${index}`);
   };
   const bodies = async () => {
     appwrite.calls.length = 0;
-    return (await history(appwrite.server)).map((message) => message.body);
+    return (worthShowing(await history(LOOK_BACK))).map((message) => message.body);
   };
   return { ...appwrite, send, chatter, bodies };
 }

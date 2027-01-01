@@ -31,7 +31,7 @@ process.env.TMUX_TMPDIR = mkdtempSync(join(tmpdir(), "mime-tmux-"));
 process.env.PATH = `${bin}:${process.env.PATH}`;
 delete process.env.TMUX;
 const { writeEpic, readEpic, writeMainAgent } = await import("../lib/epics");
-const { closeEpic, closeTab, epicRunning, listEpics, listTabs, openEpic } = (await import("../providers/active")).terminal;
+const { closeEpic, closeTab, epicRunning, listEpics, listTabs, openEpic } = (await import("../providers/active/machine")).terminal;
 
 const EDGE = resolve(import.meta.dir, "edge.ts");
 const epic = "e1";

@@ -1,14 +1,11 @@
 import { readdir, readFile } from "node:fs/promises";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Account, Client } from "node-appwrite";
-import { OWNER_LABEL } from "../providers/appwrite/records";
-import { serverClient } from "../lib/appwrite";
+import { hubProviders } from "../providers/active/hub";
 import { createHub } from "./api";
 
 // The hub as an Appwrite Function (Node runtime). It serves the dashboard and the API from one domain.
-// Appwrite hands each execution a short-lived key with the function's scopes, so the hub holds no
-// API key of its own.
+// Another host needs its own version of this file; createHub takes a plain Request.
 
 type Context = {
   req: { method: string; path: string; url: string; headers: Record<string, string>; bodyText: string };
@@ -40,22 +37,9 @@ export default async ({ req, res, error }: Context) => {
 
   const env = process.env;
   const hub = createHub({
-    server: serverClient({
-      endpoint: env.APPWRITE_FUNCTION_API_ENDPOINT!,
-      projectId: env.APPWRITE_FUNCTION_PROJECT_ID!,
-      apiKey: req.headers["x-appwrite-key"]!,
-    }),
-    endpoint: env.MIME_ENDPOINT!,
-    projectId: env.APPWRITE_FUNCTION_PROJECT_ID!,
-    pushEndpoint: env.MIME_PUSH_ENDPOINT || undefined,
+    ...hubProviders(env, req.headers),
     key: env.MIME_KEY!,
-    pushProvider: env.MIME_PUSH_PROVIDER!,
     edge: env.MIME_EDGE ?? "<path to MisterMime>/src/mcp/edge.ts",
-    isOwner: async (jwt) => {
-      const client = new Client().setEndpoint(env.APPWRITE_FUNCTION_API_ENDPOINT!).setProject(env.APPWRITE_FUNCTION_PROJECT_ID!).setJWT(jwt);
-      const user = await new Account(client).get().catch(() => null);
-      return user?.labels.includes(OWNER_LABEL) ?? false;
-    },
   });
   const hasBody = req.method !== "GET" && req.method !== "HEAD";
   const response = await hub(new Request(req.url, { method: req.method, headers: req.headers, body: hasBody ? req.bodyText : undefined }));

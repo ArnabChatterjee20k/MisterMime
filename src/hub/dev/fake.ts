@@ -2,7 +2,8 @@ import type { Envelope } from "../../core/envelope";
 import type { AgentStatus } from "../../core/hub";
 import { toMembership } from "../../core/membership";
 import type { PresenceMeta } from "../../core/presence";
-import type { Account, Backend, LiveHandlers } from "../ui/backend";
+import type { Account } from "../../core/owners";
+import type { Backend, LiveHandlers } from "../ui/backend";
 import type { Scenario } from "./scenarios";
 
 export const FAKE_KEY = "fake-key-not-real";

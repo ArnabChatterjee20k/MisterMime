@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { Auth } from "./backend";
+import type { Auth } from "../../core/owners";
 
 export type Owner =
   | { state: "loading" }

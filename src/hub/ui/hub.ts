@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Envelope } from "../../core/envelope";
 import type { AgentStatus, SendInput } from "../../core/hub";
 import type { PresenceEntry } from "../../core/presence";
-import { Unauthorized, type Hub } from "./backend";
+import { Unauthorized } from "../../core/owners";
+import type { Hub } from "./backend";
 import { keepLive, type Link } from "./live";
 import { withPresence } from "./model";
 

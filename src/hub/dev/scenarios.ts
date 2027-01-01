@@ -2,7 +2,7 @@ import type { Envelope } from "../../core/envelope";
 import type { AgentStatus } from "../../core/hub";
 import { toMembership } from "../../core/membership";
 import type { EpicRole, PresenceStatus } from "../../core/presence";
-import type { Account } from "../ui/backend";
+import type { Account } from "../../core/owners";
 
 // Invented data for the local dashboard and its browser tests. This repo is public: never paste real
 // agent names, messages, emails or keys here. Nothing is random, and every time is relative to `now`, so

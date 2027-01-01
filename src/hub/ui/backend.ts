@@ -1,23 +1,13 @@
 import type { Envelope } from "../../core/envelope";
 import type { AgentStatus, SendInput } from "../../core/hub";
+import type { Auth } from "../../core/owners";
 import type { PresenceEntry } from "../../core/presence";
 
-// Everything the dashboard needs from outside the page. appwrite.ts is the real one; the local dev mode
+// Everything the dashboard needs from outside the page. deployed.ts is the real one; the local dev mode
 // (src/hub/dev) passes in a fake. Whoever renders <App> chooses, so production never refers to the fake.
 export type Backend = { auth: Auth; hub: Hub };
 
-export type Account = { email: string; owner: boolean };
-
-export type Auth = {
-  // Who is signed in, or null. Rejects when the hub can't be reached.
-  current: () => Promise<Account | null>;
-  signIn: (email: string, password: string) => Promise<void>;
-  signOut: () => Promise<void>;
-};
-
-// Requests reject with Unauthorized when the hub no longer accepts this user.
-export class Unauthorized extends Error {}
-
+// Requests reject with Unauthorized (core/owners.ts) when the hub no longer accepts this user.
 export type Hub = {
   agents: () => Promise<AgentStatus[]>;
   messages: () => Promise<Envelope[]>;

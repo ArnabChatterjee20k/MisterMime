@@ -1,22 +1,11 @@
 import type { Envelope } from "../core/envelope";
 import type { BusConfig } from "../core/harness";
-import type { AgentStatus, ConnectInput, SendInput } from "../core/hub";
+import type { Grant } from "../core/grant";
+import type { AgentStatus, ConnectInput, ConnectResponse, Renewal, SendInput } from "../core/hub";
+import { oldHub } from "../providers/active/machine";
 import { hubConfig } from "./config";
 
-// How an agent signs in to Appwrite, so only Appwrite clients can use it.
-export type ConnectResponse = {
-  name: string;
-  endpoint: string;
-  projectId: string;
-  pushEndpoint?: string;
-  userId: string;
-  sessionId: string;
-  secret: string;
-  jwt: string;
-  pushClientId: string;
-};
-
-// Talks to the hub, an Appwrite Function. Every call carries the bus key; an agent also says which
+// Talks to the hub. Every call carries the bus key; an agent also says which
 // agent it is. The config is read on each call, so a session started before `mime deploy` picks it up.
 export class HubClient {
   agent: string | null = null;
@@ -36,12 +25,17 @@ export class HubClient {
   }
 
   // Signs this process in as an agent. The hub may add a suffix if another live session has the name.
-  connect(input: ConnectInput) {
-    return this.request<ConnectResponse>("/api/connect", { method: "POST", body: JSON.stringify(input) });
+  async connect(input: ConnectInput): Promise<ConnectResponse> {
+    const answer = await this.request<ConnectResponse>("/api/connect", { method: "POST", body: JSON.stringify(input) });
+    return !answer.bus && oldHub ? oldHub.connected(answer) : answer;
   }
 
-  refreshJwt(sessionId: string) {
-    return this.request<{ jwt: string }>("/api/token", { method: "POST", body: JSON.stringify({ sessionId }) });
+  // A fresh grant for one that is about to expire.
+  async renewPresence(grant: Grant): Promise<Grant> {
+    const renewal: Renewal = { presence: grant };
+    const body = JSON.stringify({ ...oldHub?.renewal(grant), ...renewal });
+    const answer = await this.request<Renewal>("/api/token", { method: "POST", body });
+    return !answer.presence && oldHub ? oldHub.renewed(answer, grant) : answer.presence;
   }
 
   send(input: SendInput) {
