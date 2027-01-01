@@ -35,11 +35,27 @@ test("core imports only core: no vendor, no Node, nothing else of ours", () => {
   expect(refused("core/", (name) => name.startsWith("core/"))).toEqual([]);
 });
 
-test("the dashboard shares only core and the Appwrite record formats with the rest", () => {
-  const ours = (name: string) => /^(core|lib|hub|mcp|providers|cli|deploy|wait-guard)\b/.test(name);
-  const shared = ["providers/appwrite/payload", "providers/appwrite/records"];
+test("the dashboard shares only core and what providers offer to browsers with the rest", () => {
+  const ours = (name: string) => /^(core|lib|hub|mcp|providers|cli|deploy)\b/.test(name);
+  const shared = ["providers/appwrite/payload", "providers/appwrite/records", "providers/claude-code/about"];
   const allowed = (name: string) => !ours(name) || name.startsWith("core/") || name.startsWith("hub/ui/") || shared.includes(name);
   expect(refused("hub/ui/", allowed)).toEqual([]);
+});
+
+test("a provider knows core and itself, never another provider or the apps", () => {
+  const providers = new Set(files.filter((file) => /^providers\/.+\//.test(file)).map((file) => file.split("/")[1]!));
+  expect(providers).toContain("claude-code");
+  const ours = (name: string) => /^(core|lib|hub|mcp|providers|cli|deploy)\b/.test(name);
+  for (const provider of providers) {
+    const own = `providers/${provider}/`;
+    expect(refused(own, (name) => !ours(name) || name.startsWith("core/") || name.startsWith(own))).toEqual([]);
+  }
+});
+
+test("only providers/active.ts names the harness and the terminal", () => {
+  const named = (name: string) => /^providers\/(claude-code|tmux)\//.test(name) && name !== "providers/claude-code/about";
+  const users = files.filter((file) => !/^providers\/.+\//.test(file) && importsOf(file).some(named));
+  expect(users).toEqual(["providers/active.ts"]);
 });
 
 // Files outside providers/ that still use an Appwrite SDK. Take a file off this list when it moves behind

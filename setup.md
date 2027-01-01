@@ -285,9 +285,17 @@ The browser tests start their own server on a free port, so they can run beside 
 | Folder | What it holds | May import |
 |---|---|---|
 | `src/core` | Messages, names, presence, and what waits for you | Only `src/core`: no vendor, no Node |
-| `src/providers` | One folder per vendor. `appwrite` holds the record and message formats so far | `src/core` and that vendor |
-| `src/hub/ui` | The dashboard | `src/core` and the Appwrite formats |
+| `src/providers` | One folder per vendor: `claude-code`, `tmux`, and Appwrite's record and message formats | `src/core`, and that vendor |
+| `src/hub/ui` | The dashboard | `src/core`, and the provider files a browser can run |
 | `src/lib`, `src/mcp`, `src/hub`, `src/cli.ts` | Everything not moved yet | Anything |
+
+**To swap the coding agent or the terminal,** write a provider that implements `Harness` (`src/core/harness.ts`) or
+`Terminal` (`src/core/terminal.ts`), and name it in `src/providers/active.ts`. The type check lists what is missing.
+The rest of the code asks `harness` and `terminal`, and doesn't know which ones it has.
+
+**When something goes wrong,** the folder tells you where to look. Wrong flags, version, transcripts or permission
+prompts: `providers/claude-code`. Tabs and typing: `providers/tmux`. A message that arrived on the bus but not in the
+session: `src/mcp/inbox.ts`, which logs each message's ID to `~/.mime/logs/<agent>.log`.
 
 `src/architecture.test.ts` checks these rules. It also lists the files outside `src/providers` that still use an
 Appwrite SDK: take one off when it moves, and never add one. CI runs the type check and all tests on every pull request.

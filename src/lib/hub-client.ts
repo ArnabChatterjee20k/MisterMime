@@ -1,6 +1,7 @@
 import type { Envelope } from "../core/envelope";
+import type { BusConfig } from "../core/harness";
 import type { AgentStatus, ConnectInput, SendInput } from "../core/hub";
-import { hubConfig, type MimeConfig } from "./config";
+import { hubConfig } from "./config";
 
 // How an agent signs in to Appwrite, so only Appwrite clients can use it.
 export type ConnectResponse = {
@@ -20,7 +21,7 @@ export type ConnectResponse = {
 export class HubClient {
   agent: string | null = null;
 
-  constructor(private readonly config?: MimeConfig) {}
+  constructor(private readonly config?: BusConfig) {}
 
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const { hub, key } = this.config ?? hubConfig();

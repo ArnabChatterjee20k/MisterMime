@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { LABEL } from "../../../providers/claude-code/about";
 import type { AgentStatus, SendInput } from "../../../core/hub";
 import type { Envelope } from "../../../core/envelope";
 import { broadcasts, conversationWith, dayOf, EVERYONE, robotStatus, STATUS_COLOR, statusText, type Requests } from "../model";
@@ -78,7 +79,7 @@ export function Chat({ view, agents, epic, messages, requests, motion, send, onR
                     Epic: {epic}
                   </a>
                 )}
-                <span className="harness">{agent?.presence?.meta.harness ?? "Claude Code"}</span>
+                <span className="harness">{agent?.presence?.meta.harness ?? LABEL}</span>
                 {agent?.presence?.meta.cwd && <span>{agent.presence.meta.cwd}</span>}
               </div>
             </div>

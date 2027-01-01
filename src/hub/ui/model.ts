@@ -10,7 +10,6 @@ export { isAnswered } from "../../core/needs";
 export const YOU = "you";
 export const EVERYONE = "*";
 
-export const START_COMMAND = "claude --dangerously-load-development-channels server:mister-mime";
 
 export const clock = (ts: string) => new Date(ts).toTimeString().slice(0, 5);
 

@@ -1,16 +1,19 @@
 import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
+import type { SessionSpec } from "../core/harness";
 import { toAgentName } from "../core/names";
-import { SERVER } from "./config";
-import type { Launch } from "./terminal";
+import type { Launch } from "../core/terminal";
+import { harness } from "../providers/active";
 
 // An epic is one piece of work with its own terminal (a tmux session): a coordinator tab and one tab
 // per worker. Its state is a small file, so a restarted coordinator knows what it started.
 // The main agent, where the human discusses and decides, has a tmux session of its own (`mime-main`)
 // and hands decisions to coordinators; a coordinator it started reports back to it.
 
+// How messages reach a session: over its MCP connection ("channel"), or typed into its terminal. The second
+// is called "tmux" in saved epics and in MIME_DELIVERY, whatever the terminal is.
 export type Delivery = "channel" | "tmux";
 export type Role = "main" | "coordinator" | "worker";
 
@@ -37,20 +40,10 @@ export type Epic = {
 };
 
 export const MAX_WORKERS = 3;
-// Every call re-reads the whole conversation, so workers compact well before the model's own limit.
-const WORKER_COMPACT_WINDOW = "150000";
 
 export const COORDINATOR_TAB = "coordinator";
 // The main agent's tmux session is `mime-main`, so no epic may be called "main".
 export const MAIN = "main";
-
-// The plugin with the epic skills, loaded into every session an epic starts with --plugin-dir.
-export const PLUGIN_DIR = resolve(import.meta.dir, "../../plugin");
-// Skills from --plugin-dir are named <plugin>:<skill>.
-export const SKILL = { coordinator: "/mime:epic-coordinator", worker: "/mime:epic-worker" } as const;
-
-// Claude Code's own ways to delegate. Sessions of an epic don't get them, so work only goes to workers.
-const DELEGATION_TOOLS = "Agent,Task,Workflow";
 
 const EPIC_NAME = /^[a-z0-9][a-z0-9-]{0,15}$/;
 const TAB_NAME = /^[a-z0-9][a-z0-9-]{0,14}$/;
@@ -172,33 +165,18 @@ export function sessionLaunch(input: {
     MIME_COORDINATOR: agentFor(input.epic, COORDINATOR_TAB),
   };
   if (input.lead) env.MIME_LEAD = input.lead;
-  if (input.role === "worker") env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW || WORKER_COMPACT_WINDOW;
-  return launchAs(agent, input.role, input, env);
+  const { tab, cwd, delivery, prompt, worktree, model, sessionId, resume } = input;
+  return launchAs(input.role, delivery, { tab, agent, cwd, env, prompt, worktree, model, sessionId, resume, compactEarly: input.role === "worker" });
 }
 
 // The main agent's session: no epic, no first prompt; the human starts the conversation.
-export function mainLaunch(input: { agent: string; cwd: string }): Launch {
-  return launchAs(input.agent, "main", { tab: MAIN, cwd: input.cwd, delivery: "tmux" }, {});
+export function mainLaunch({ agent, cwd }: { agent: string; cwd: string }): Launch {
+  return launchAs("main", "tmux", { tab: MAIN, agent, cwd, env: {} });
 }
 
-function launchAs(
-  agent: string,
-  role: Role,
-  input: { tab: string; cwd: string; delivery: Delivery; prompt?: string; worktree?: string; model?: string; sessionId?: string; resume?: boolean },
-  env: Record<string, string>,
-): Launch {
+// What every session mime starts is told about itself. mcp/edge.ts reads it.
+function launchAs(role: Role, delivery: Delivery, spec: SessionSpec): Launch {
   mkdirSync(join(home(), "logs"), { recursive: true });
-  const command = ["claude", "--dangerously-load-development-channels", `server:${SERVER}`, "--plugin-dir", PLUGIN_DIR, "-n", agent];
-  // One argument: the flag takes a list, and would otherwise swallow the prompt.
-  command.push(`--disallowedTools=${DELEGATION_TOOLS}`);
-  if (input.model) command.push("--model", input.model);
-  if (input.sessionId) command.push(input.resume ? "--resume" : "--session-id", input.sessionId);
-  if (input.worktree) command.push("-w", input.worktree);
-  if (input.prompt) command.push(input.prompt);
-  return {
-    name: input.tab,
-    cwd: input.cwd,
-    command,
-    env: { ...env, MIME_AGENT: agent, MIME_ROLE: role, MIME_DELIVERY: input.delivery, MIME_LOG_FILE: logFor(agent), MIME_BUN: process.execPath },
-  };
+  const identity = { MIME_AGENT: spec.agent, MIME_ROLE: role, MIME_DELIVERY: delivery, MIME_LOG_FILE: logFor(spec.agent), MIME_BUN: process.execPath };
+  return harness.launch({ ...spec, env: { ...spec.env, ...identity } });
 }
