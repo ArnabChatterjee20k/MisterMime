@@ -1,46 +1,49 @@
 import { expect, test } from "bun:test";
-import { fakeAppwrite } from "../hub/fake-appwrite";
-import { createCredentials, listAgents, saveMembership } from "./agents";
-import { toMembership } from "../core/membership";
+import { fakeAppwrite } from "./fake";
+import { appwriteAgents } from "./agents";
+import { toMembership } from "../../core/membership";
 
 const NONE = { epic: null, role: null };
 
 test("saving an epic keeps the user's other preferences and labels", async () => {
   const { server, users } = fakeAppwrite();
-  await createCredentials(server, "atlas-tiles", "push");
+  const agents = appwriteAgents({ server });
+  await agents.signIn("atlas-tiles");
   const user = users.get("mm-atlas-tiles")!;
   user.prefs = { theme: "dark" };
 
-  await saveMembership(server, "atlas-tiles", { epic: "atlas", role: "worker" });
+  await agents.saveMembership("atlas-tiles", { epic: "atlas", role: "worker" });
   expect(user.prefs).toEqual({ theme: "dark", mimeEpic: "atlas", mimeRole: "worker" });
 
-  await saveMembership(server, "atlas-tiles", { epic: "lantern", role: null });
+  await agents.saveMembership("atlas-tiles", { epic: "lantern", role: null });
   expect(user.prefs).toEqual({ theme: "dark", mimeEpic: "lantern" });
 
-  await saveMembership(server, "atlas-tiles", NONE);
+  await agents.saveMembership("atlas-tiles", NONE);
   expect(user.prefs).toEqual({ theme: "dark" });
   expect(user.labels).toEqual(["mistermime", "agent"]);
 });
 
 test("an unchanged epic is not written again", async () => {
   const { server, calls } = fakeAppwrite();
-  await createCredentials(server, "atlas-tiles", "push");
-  await saveMembership(server, "atlas-tiles", NONE);
+  const agents = appwriteAgents({ server });
+  await agents.signIn("atlas-tiles");
+  await agents.saveMembership("atlas-tiles", NONE);
   expect(calls).not.toContain("users.updatePrefs");
 
-  await saveMembership(server, "atlas-tiles", { epic: "atlas", role: "worker" });
-  await saveMembership(server, "atlas-tiles", { epic: "atlas", role: "worker" });
+  await agents.saveMembership("atlas-tiles", { epic: "atlas", role: "worker" });
+  await agents.saveMembership("atlas-tiles", { epic: "atlas", role: "worker" });
   expect(calls.filter((call) => call === "users.updatePrefs")).toHaveLength(1);
 });
 
 test("listing agents reads their epics in one request, and nothing stored means no epic", async () => {
   const { server, calls } = fakeAppwrite();
-  await createCredentials(server, "atlas-tiles", "push");
-  await createCredentials(server, "notes-main", "push");
-  await saveMembership(server, "atlas-tiles", { epic: "atlas", role: "worker" });
+  const agents = appwriteAgents({ server });
+  await agents.signIn("atlas-tiles");
+  await agents.signIn("notes-main");
+  await agents.saveMembership("atlas-tiles", { epic: "atlas", role: "worker" });
   calls.length = 0;
 
-  expect((await listAgents(server)).map(({ name, membership }) => ({ name, ...membership }))).toEqual([
+  expect((await agents.list()).map(({ name, membership }) => ({ name, ...membership }))).toEqual([
     { name: "atlas-tiles", epic: "atlas", role: "worker" },
     { name: "notes-main", ...NONE },
   ]);

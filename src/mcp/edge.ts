@@ -1,8 +1,7 @@
 #!/usr/bin/env bun
 // The harness (Claude Code) starts one of these for every session. When the session can show bus messages,
 // this process signs in as an agent (named after the folder and git branch), receives bus messages
-// over Appwrite Push and hands them to the session as channel events, and publishes presence over
-// Realtime. The session gets `send`, `agents` and `set_name` tools. stdout is the MCP stream, so all
+// and hands them to the session, and shows that the agent is here (session.ts). The session gets `send`, `agents` and `set_name` tools. stdout is the MCP stream, so all
 // logging goes to stderr.
 //
 // A session that `mime epic` started also knows its epic and role (MIME_EPIC, MIME_ROLE). The
@@ -14,17 +13,14 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { toAgentName } from "../core/names";
-import { JWT_REFRESH_MS } from "../providers/appwrite/records";
 import { resolve } from "node:path";
 import { agentFor, assertEpicName, assertTabName, COORDINATOR_TAB, leadName, MAX_WORKERS, placeholderName, readEpic, renameEpicState, retireWorker, sessionLaunch, updateEpic, writeBrief, writeEpic, writeMainAgent } from "../lib/epics";
-import { agentClients, type WebSdk } from "../lib/appwrite";
 import { HubClient } from "../lib/hub-client";
 import { EVERYONE, HUMAN, INTENTS, type Envelope, type Intent } from "../core/envelope";
-import { parsePush } from "../providers/appwrite/payload";
 import { defaultAgentName } from "../lib/naming";
-import { announce } from "../lib/presence";
-import { harness, terminal } from "../providers/active";
+import { busClient, harness, presenceClient, terminal } from "../providers/active/machine";
 import { createInbox } from "./inbox";
+import { createSession } from "./session";
 
 // The harness may not show an MCP server's stderr, so MIME_LOG_FILE can also send the log to a file.
 const LOG_FILE = process.env.MIME_LOG_FILE;
@@ -122,77 +118,32 @@ function typed(message: Envelope) {
 const inbox = createInbox({ harness, terminal, pane: PANE, typed, notify: (notification) => mcp.notification(notification), log });
 mcp.oninitialized = () => inbox.open();
 
-type Membership = {
-  name: string;
-  push: InstanceType<WebSdk["Push"]>;
-  realtime: InstanceType<WebSdk["Realtime"]>;
-  refresh: ReturnType<typeof setInterval>;
-};
-
-let member: Membership | null = null;
-let joining: Promise<Membership> | null = null;
-
-async function leave() {
-  if (!member) return;
-  const { push, realtime, refresh } = member;
-  member = null;
-  clearInterval(refresh);
-  push.close();
-  // Closing the socket is what removes this agent's presence.
-  await realtime.disconnect().catch(() => {});
-}
-
-// Signs in under `name`: credentials from the hub, then Push for messages and Realtime for presence.
-async function join(name: string): Promise<Membership> {
-  await leave();
-  const role = EPIC && (ROLE === "coordinator" || ROLE === "worker") ? ROLE : null;
-  const config = await hub.connect({ name, pid: process.pid, epic: EPIC ?? null, role });
-  hub.agent = config.name;
-  const { sdk, push: pushClient, realtime: realtimeClient } = await agentClients(config);
-  const refresh = setInterval(async () => {
-    try {
-      realtimeClient.setJWT((await hub.refreshJwt(config.sessionId)).jwt);
-    } catch (error) {
-      log("could not refresh the Realtime JWT:", error instanceof Error ? error.message : error);
-    }
-  }, JWT_REFRESH_MS);
-  const push = new sdk.Push(pushClient)
-    .onOpen(() => log("push connected"))
-    .onClose(() => log("push disconnected"))
-    .onError((error) => log("push error:", error.message));
-  await push.subscribe(
-    (incoming) => {
-      const message = parsePush(incoming.data);
-      if (!message) return log("ignored a push without a MisterMime envelope");
-      if (message.from === config.name) return;
-      void inbox.deliver(message);
-    },
-    { retry: true },
-  );
-  const { realtime } = await announce(sdk, realtimeClient, config.name, "online", {
+const session = createSession({
+  hub,
+  bus: busClient,
+  presence: presenceClient,
+  // The epic can change when the coordinator names it.
+  describe: () => ({
     harness: harness.label,
     cwd: process.cwd(),
     pid: process.pid,
     ...(EPIC ? { epic: EPIC } : {}),
-    ...(role ? { role } : {}),
-  });
-  member = { name: config.name, push, realtime, refresh };
-  if (IS_MAIN) writeMainAgent(config.name);
-  log(`on the bus as "${config.name}"`);
-  return member;
-}
+    ...(EPIC && (ROLE === "coordinator" || ROLE === "worker") ? { role: ROLE } : {}),
+  }),
+  onMessage: (message) => void inbox.deliver(message),
+  onJoined: (name) => {
+    if (IS_MAIN) writeMainAgent(name);
+  },
+  log,
+});
 
 // Every tool call makes sure the session is signed in first, so a hub that was down at startup is
-// picked up later. Concurrent callers share one sign-in.
-function ensureJoined(name = wantedName, again = false): Promise<Membership> {
+// picked up later. Answers the name it has on the bus.
+function ensureJoined(name = wantedName, again = false): Promise<string> {
   if (!ON_CHANNEL) {
     return Promise.reject(new Error(`This session is not on the MisterMime bus. Start ${harness.label} with: ${harness.startCommand}`));
   }
-  if (member && member.name === name && !joining && !again) return Promise.resolve(member);
-  joining ??= join(name).finally(() => {
-    joining = null;
-  });
-  return joining;
+  return session.ensure(name, again);
 }
 
 const empty = { type: "object" as const, properties: {} };
@@ -291,7 +242,7 @@ function startEpic(args: Record<string, unknown>) {
   const repo = resolve(text(args.cwd) ?? process.cwd());
   // The main agent hears back over the bus. A plain session may not (channels can be off), so its epic
   // reports to the human, in the coordinator's tab and on the dashboard.
-  const startedBy = IS_MAIN ? (member?.name ?? wantedName) : undefined;
+  const startedBy = IS_MAIN ? (session.name ?? wantedName) : undefined;
   const delivery = "tmux";
   const sessionId = randomUUID();
   writeEpic({ epic, repo, named: given !== undefined, board, lead: startedBy, delivery, createdAt: new Date().toISOString(), workers: {}, coordinatorSessions: [sessionId] });
@@ -363,7 +314,7 @@ async function nameEpic(args: Record<string, unknown>) {
   EPIC = to;
   wantedName = agentFor(to, COORDINATOR_TAB);
   const joined = ON_CHANNEL ? await ensureJoined(wantedName).catch(() => null) : null;
-  return `The epic is now "${to}"${joined ? `, and you are "${joined.name}" on the bus` : ""}.`;
+  return `The epic is now "${to}"${joined ? `, and you are "${joined}" on the bus` : ""}.`;
 }
 
 function workerList() {
@@ -424,14 +375,14 @@ mcp.setRequestHandler(CallToolRequestSchema, async (request) => {
       }
       case "connect": {
         const joined = await ensureJoined(wantedName, true);
-        return reply(`Signed in to the bus as "${joined.name}".`);
+        return reply(`Signed in to the bus as "${joined}".`);
       }
       case "set_name": {
         const name = toAgentName(String(args.name ?? ""));
         wantedName = name;
         const joined = await ensureJoined(name);
-        const note = joined.name === name ? "" : ` ("${name}" is taken by another live session)`;
-        return reply(`You are now "${joined.name}" on the bus${note}.`);
+        const note = joined === name ? "" : ` ("${name}" is taken by another live session)`;
+        return reply(`You are now "${joined}" on the bus${note}.`);
       }
       case "start_epic":
       case "epics": {
@@ -463,8 +414,8 @@ mcp.setRequestHandler(CallToolRequestSchema, async (request) => {
 
 await mcp.connect(new StdioServerTransport());
 
-// When the harness closes the session it closes stdin. Exiting closes the Realtime socket, which
-// makes Appwrite drop this agent's presence.
+// When the harness closes the session it closes stdin. Exiting closes the connections, which ends this
+// agent's presence.
 process.stdin.on("close", () => process.exit(0));
 
 if (ON_CHANNEL) {

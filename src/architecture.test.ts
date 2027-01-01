@@ -35,45 +35,61 @@ test("core imports only core: no vendor, no Node, nothing else of ours", () => {
   expect(refused("core/", (name) => name.startsWith("core/"))).toEqual([]);
 });
 
-test("the dashboard shares only core and what providers offer to browsers with the rest", () => {
-  const ours = (name: string) => /^(core|lib|hub|mcp|providers|cli|deploy)\b/.test(name);
-  const shared = ["providers/appwrite/payload", "providers/appwrite/records", "providers/claude-code/about"];
+// Everything of ours.
+const ours = (name: string) => /^(core|lib|hub|mcp|providers|cli|deploy)\b/.test(name);
+const sdk = (name: string) => /^(node-)?appwrite(\/|$)/.test(name);
+
+test("the dashboard shares only core and its providers with the rest", () => {
+  const shared = ["providers/active/browser", "providers/claude-code/about"];
   const allowed = (name: string) => !ours(name) || name.startsWith("core/") || name.startsWith("hub/ui/") || shared.includes(name);
   expect(refused("hub/ui/", allowed)).toEqual([]);
 });
 
 test("a provider knows core and itself, never another provider or the apps", () => {
   const providers = new Set(files.filter((file) => /^providers\/.+\//.test(file)).map((file) => file.split("/")[1]!));
-  expect(providers).toContain("claude-code");
-  const ours = (name: string) => /^(core|lib|hub|mcp|providers|cli|deploy)\b/.test(name);
+  providers.delete("active");
+  expect([...providers].sort()).toEqual(["appwrite", "claude-code", "memory", "tmux"]);
   for (const provider of providers) {
     const own = `providers/${provider}/`;
     expect(refused(own, (name) => !ours(name) || name.startsWith("core/") || name.startsWith(own))).toEqual([]);
   }
 });
 
-test("only providers/active.ts names the harness and the terminal", () => {
-  const named = (name: string) => /^providers\/(claude-code|tmux)\//.test(name) && name !== "providers/claude-code/about";
-  const users = files.filter((file) => !/^providers\/.+\//.test(file) && importsOf(file).some(named));
-  expect(users).toEqual(["providers/active.ts"]);
+test("only providers/active names a provider", () => {
+  const named = (name: string) => name.startsWith("providers/") && !name.startsWith("providers/active/") && name !== "providers/claude-code/about";
+  expect(files.filter((file) => !file.startsWith("providers/") && importsOf(file).some(named))).toEqual([]);
+  // The in-memory one is for tests.
+  expect(files.filter((file) => !file.startsWith("providers/memory/") && importsOf(file).some((name) => name.startsWith("providers/memory/")))).toEqual([]);
 });
 
-// Files outside providers/ that still use an Appwrite SDK. Take a file off this list when it moves behind
-// a provider; never add one.
-const APPWRITE_USERS = [
-  "deploy.ts",
-  "hub/fake-appwrite.ts",
-  "hub/function.ts",
-  "hub/ui/appwrite.ts",
-  "lib/agents.ts",
-  "lib/appwrite.ts",
-  "lib/messages.ts",
-  "lib/pages.ts",
-  "lib/provision.ts",
-];
+test("only providers/appwrite uses an Appwrite SDK", () => {
+  const users = files.filter((file) => importsOf(file).some(sdk));
+  expect(users.length).toBeGreaterThan(0);
+  expect(users.filter((file) => !file.startsWith("providers/appwrite/"))).toEqual([]);
+});
 
-test("no new file uses an Appwrite SDK outside providers/", () => {
-  const sdk = (name: string) => /^(node-)?appwrite(\/|$)/.test(name);
-  const users = files.filter((file) => !file.startsWith("providers/") && importsOf(file).some(sdk));
-  expect(users.sort()).toEqual(APPWRITE_USERS);
+// Every file and package that loading `file` loads. Type imports are left out: they are gone at run time.
+function loads(file: string, found = new Set<string>()) {
+  const source = readFileSync(join(SRC, file), "utf8").replace(/^import type [^;]+;$/gm, "");
+  for (const name of importsOf(file, source)) {
+    if (found.has(name)) continue;
+    found.add(name);
+    const next = files.find((other) => other.replace(/\.tsx?$/, "") === name);
+    if (next) loads(next, found);
+  }
+  return [...found];
+}
+
+test("each place loads only its own side of the providers", () => {
+  const hub = loads("hub/function.ts");
+  expect(hub).toContain("node-appwrite");
+  expect(hub.filter((name) => name === "appwrite" || /^providers\/(claude-code|tmux)\//.test(name))).toEqual([]);
+
+  const page = loads("hub/ui/main.tsx");
+  expect(page).toContain("appwrite");
+  expect(page.filter((name) => name.startsWith("node"))).toEqual([]);
+
+  const edge = loads("mcp/edge.ts");
+  expect(edge).toContain("providers/appwrite/client");
+  expect(edge.filter((name) => name.startsWith("node-appwrite"))).toEqual([]);
 });

@@ -1,4 +1,5 @@
-import { Unauthorized, type Hub, type LiveHandlers } from "./backend";
+import { Unauthorized } from "../../core/owners";
+import type { Hub, LiveHandlers } from "./backend";
 
 // Keeps the page up to date: one live connection and, whenever it had to be opened again, everything
 // read again, because nothing sent in between is replayed. One loop does all the retrying.

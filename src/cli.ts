@@ -5,14 +5,12 @@ import { deploy } from "./deploy";
 import { existsSync } from "node:fs";
 import { toAgentName } from "./core/names";
 import { assertEpicName, briefFor, COORDINATOR_TAB, type Delivery, type Epic, MAIN, mainLaunch, placeholderName, readEpic, sessionLaunch, updateEpic, writeEpic } from "./lib/epics";
-import { addOwner, listOwners, removeOwner } from "./lib/agents";
-import { serverClient } from "./lib/appwrite";
 import { hubConfig } from "./lib/config";
-import { loadDeployEnv, useEnvFile } from "./lib/env";
 import { HubClient } from "./lib/hub-client";
 import { INTENTS, type Intent } from "./core/envelope";
 import { usageReport } from "./lib/usage";
-import { harness, terminal } from "./providers/active";
+import { deployTarget, useEnvFile } from "./providers/active/deploy";
+import { harness, terminal } from "./providers/active/machine";
 
 const EDGE = resolve(import.meta.dir, "mcp/edge.ts");
 
@@ -91,7 +89,7 @@ try {
   switch (command) {
     case "deploy": {
       const deployed = await deploy({ rotateKey: args.includes("--rotate-key") });
-      const owners = await listOwners(serverClient(loadDeployEnv()));
+      const owners = await deployTarget().owners.list();
       console.log(`\nThe hub is live at ${deployed.hub}\nAdded MisterMime to ${harness.label} on this machine. Start a session with:\n\n  ${harness.startCommand}\n`);
       if (!owners.length) console.log("No one can sign in to the dashboard yet. Add yourself: bun run mime owner add <email>");
       console.log();
@@ -99,19 +97,19 @@ try {
     }
     case "owner": {
       const [action, email] = args;
-      const server = serverClient(loadDeployEnv());
+      const { owners } = deployTarget();
       if (action === "list") {
-        const owners = await listOwners(server);
-        console.log(owners.length ? owners.join("\n") : "No owners yet. Add one: bun run mime owner add <email>");
+        const emails = await owners.list();
+        console.log(emails.length ? emails.join("\n") : "No owners yet. Add one: bun run mime owner add <email>");
       } else if (action === "add" && email) {
-        const { created } = await addOwner(server, email, async () => {
+        const { created } = await owners.add(email, async () => {
           const password = await readSecret(`New password for ${email} (8+ characters): `);
           if (password.length < 8) throw new Error("The password needs at least 8 characters.");
           return password;
         });
         console.log(`${email} can sign in to the dashboard${created ? " with that password" : " with their existing password"}.`);
       } else if (action === "remove" && email) {
-        console.log((await removeOwner(server, email)) ? `${email} can no longer sign in.` : `${email} was not an owner.`);
+        console.log((await owners.remove(email)) ? `${email} can no longer sign in.` : `${email} was not an owner.`);
       } else {
         throw new Error("Usage: mime owner add|remove <email>, or mime owner list");
       }

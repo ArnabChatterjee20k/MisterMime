@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { SessionSpec } from "../core/harness";
 import { toAgentName } from "../core/names";
 import type { Launch } from "../core/terminal";
-import { harness } from "../providers/active";
+import { harness } from "../providers/active/machine";
 
 // An epic is one piece of work with its own terminal (a tmux session): a coordinator tab and one tab
 // per worker. Its state is a small file, so a restarted coordinator knows what it started.

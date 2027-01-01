@@ -1,5 +1,5 @@
 import type { BusConfig } from "../core/harness";
-import { harness } from "../providers/active";
+import { harness } from "../providers/active/machine";
 
 // The bus this machine is on: from the environment inside a session, else what the harness saved.
 export function hubConfig(): BusConfig {

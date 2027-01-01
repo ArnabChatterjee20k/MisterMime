@@ -1,28 +1,18 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { HUB_NAME, isAgentName } from "../core/names";
-import { agentExists, createCredentials, hubJwt, listAgents, refreshJwt, removeAgent, saveMembership } from "../lib/agents";
-import type { AppwriteServer } from "../lib/appwrite";
-import type { AgentStatus, ConnectInput, SendInput } from "../core/hub";
-import type { ConnectResponse } from "../lib/hub-client";
+import type { Recipients } from "../core/bus";
 import { envelope, EVERYONE, HUMAN } from "../core/envelope";
-import { deliver, history } from "../lib/messages";
+import { worthShowing } from "../core/history";
+import type { Access, AgentStatus, ConnectInput, ConnectResponse, HubProviders, Renewal, SendInput, SignInConfig } from "../core/hub";
 import { toMembership, type Membership } from "../core/membership";
+import { HUB_NAME, isAgentName } from "../core/names";
+import { LOOK_BACK } from "../core/needs";
 import type { PresenceEntry } from "../core/presence";
-import { listPresence } from "../lib/presence";
 
-export type HubConfig = {
-  server: AppwriteServer;
-  // What clients use to reach Appwrite, which can differ from the address the hub itself uses.
-  endpoint: string;
-  projectId: string;
-  pushEndpoint?: string;
+export type HubConfig = HubProviders & {
+  // The bus key: what machines send to prove that they belong here.
   key: string;
-  // The push provider agents' targets use, so they can join the everyone topic.
-  pushProvider: string;
   // The MCP server's path on the machine that deployed, used in the setup command.
   edge: string;
-  // True when the JWT belongs to a user allowed into the dashboard (see OWNER_LABEL).
-  isOwner: (jwt: string) => Promise<boolean>;
 };
 
 type Caller = { kind: "agent"; name: string } | { kind: "human" };
@@ -32,14 +22,14 @@ const fail = (status: number, error: string) => json({ error }, status);
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const digest = (value: string) => createHash("sha256").update(value).digest();
 
-// The hub keeps nothing between requests: Appwrite holds the agents (users), presence and messages.
-export function createHub({ server, endpoint, projectId, pushEndpoint, key, pushProvider, edge, isOwner }: HubConfig) {
-  // People sign in to the dashboard with their Appwrite account and send its JWT. Machines (the CLI and
+// The hub keeps nothing between requests: the providers hold the agents, presence and messages.
+export function createHub({ agents, bus, presence, owners, oldMachines, key, edge }: HubConfig) {
+  // People sign in to the dashboard and send the token that gives them. Machines (the CLI and
   // each agent's MCP process) send the bus key that `mime deploy` saved. An agent also names itself;
   // agents are all yours, so the name is addressing, not a security boundary.
   async function authenticate(request: Request): Promise<Caller | null> {
     const bearer = request.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1];
-    if (bearer) return (await isOwner(bearer)) ? { kind: "human" } : null;
+    if (bearer) return (await owners.isOwner(bearer)) ? { kind: "human" } : null;
     const given = request.headers.get("x-mime-key") ?? "";
     if (!timingSafeEqual(digest(given), digest(key))) return null;
     const agent = request.headers.get("x-mime-agent");
@@ -59,15 +49,15 @@ export function createHub({ server, endpoint, projectId, pushEndpoint, key, push
 
   // An agent can work without this: only where it's shown while offline depends on it.
   async function remember(name: string, membership: Membership) {
-    await saveMembership(server, name, membership).catch((error) =>
+    await agents.saveMembership(name, membership).catch((error) =>
       console.error(`could not save the epic of "${name}":`, message(error)),
     );
   }
 
   async function agentStatuses(): Promise<AgentStatus[]> {
-    const [agents, presence] = await Promise.all([listAgents(server), listPresence(server)]);
-    return agents.map((agent) => {
-      const entry = presence.get(agent.name) ?? null;
+    const [known, here] = await Promise.all([agents.list(), presence.list()]);
+    return known.map((agent) => {
+      const entry = here.get(agent.name) ?? null;
       // Online, the agent's presence says which epic it is in; offline, what it said when it connected.
       const membership = entry ? toMembership(entry.meta) : agent.membership;
       return { name: agent.name, online: entry !== null, presence: entry, ...membership };
@@ -75,60 +65,61 @@ export function createHub({ server, endpoint, projectId, pushEndpoint, key, push
   }
 
   // The hub's own user gets a copy of every message, which is how the page sees the whole bus.
-  async function recipientsFor(to: string): Promise<{ users: string[]; everyone?: boolean } | Response> {
-    // The hub's user is on the everyone topic too.
-    if (to === EVERYONE) return { users: [], everyone: true };
-    if (to === HUMAN) return { users: [HUB_NAME] };
-    if (!(await agentExists(server, to))) return fail(404, `No agent named "${to}"`);
-    return { users: [to, HUB_NAME] };
+  async function recipientsFor(to: string): Promise<Recipients | Response> {
+    // Everyone includes the hub.
+    if (to === EVERYONE) return { agents: [], everyone: true };
+    if (to === HUMAN) return { agents: [HUB_NAME] };
+    if (!(await agents.exists(to))) return fail(404, `No agent named "${to}"`);
+    return { agents: [to, HUB_NAME] };
   }
 
   const routes: Record<string, (request: Request, caller: Caller) => Promise<Response>> = {
     "GET /api/agents": async () => json(await agentStatuses()),
 
-    // What the page needs to talk to Appwrite directly: presence over Realtime and messages over Push,
-    // as the hub's user. The JWT lasts an hour; the page asks again before then.
+    // What the page needs to get presence and messages live, without the hub in between. The page asks
+    // again before it expires.
     "GET /api/access": async (_request, caller) => {
       if (caller.kind !== "human") return fail(403, "Only the page can ask for access");
-      return json({ endpoint, projectId, pushEndpoint, jwt: await hubJwt(server) });
+      // One after the other: two at once could both open the hub's first sign-in.
+      const access: Access = { bus: await bus.watchGrant(), presence: await presence.watchGrant() };
+      return json({ ...oldMachines?.access(access), ...access });
     },
 
     // An agent's MCP process signs in when its session starts, and again with a new name to rename.
-    // The hub creates the Appwrite user if needed and returns that agent's credentials.
+    // The hub adds the agent if it is new and returns what gets it onto the bus.
     "POST /api/connect": async (request, caller) => {
       const { name, pid, epic, role } = (await request.json().catch(() => ({}))) as Partial<ConnectInput>;
       if (!name || !isAgentName(name)) return fail(400, `Invalid agent name "${name}"`);
-      const presence = await listPresence(server);
+      const here = await presence.list();
       const taken = (other: string) => {
-        const entry: PresenceEntry | undefined = presence.get(other);
+        const entry: PresenceEntry | undefined = here.get(other);
         return entry !== undefined && entry.meta.pid !== Number(pid);
       };
       const assigned = freeName(name, taken);
-      const credentials = await createCredentials(server, assigned, pushProvider);
-      if (epic === null || (typeof epic === "string" && isAgentName(epic))) await remember(assigned, toMembership({ epic, role }));
-      // A process that changes its name leaves its old user behind, which is no longer in the epic.
-      const previous = caller.kind === "agent" ? caller.name : assigned;
-      if (previous !== assigned && !taken(previous) && (await agentExists(server, previous))) {
-        await remember(previous, { epic: null, role: null });
-      }
+      const account = await agents.signIn(assigned);
       const response: ConnectResponse = {
         name: assigned,
-        endpoint,
-        projectId,
-        pushEndpoint,
-        ...credentials,
-        pushClientId: `mime-${assigned}`,
+        bus: await bus.grant(assigned, account),
+        presence: await presence.grant(assigned, account),
       };
-      return json(response);
+      if (epic === null || (typeof epic === "string" && isAgentName(epic))) await remember(assigned, toMembership({ epic, role }));
+      // A process that changes its name leaves its old name behind, which is no longer in the epic.
+      const previous = caller.kind === "agent" ? caller.name : assigned;
+      if (previous !== assigned && !taken(previous) && (await agents.exists(previous))) {
+        await remember(previous, { epic: null, role: null });
+      }
+      return json({ ...oldMachines?.connect(response), ...response });
     },
 
-    // Agents refresh their Realtime JWT before it expires.
+    // Agents renew their access to presence before it expires.
     "POST /api/token": async (request, caller) => {
       if (caller.kind !== "agent") return fail(403, "Only agents refresh tokens");
-      const { sessionId } = (await request.json().catch(() => ({}))) as { sessionId?: string };
-      if (!sessionId) return fail(400, "sessionId is required");
+      const body = (await request.json().catch(() => ({}))) as Partial<Renewal>;
+      const grant = body.presence ?? oldMachines?.renewal(body);
+      if (!grant) return fail(400, "The presence grant to renew is required");
       try {
-        return json({ jwt: await refreshJwt(server, caller.name, sessionId) });
+        const renewed: Renewal = { presence: await presence.renew(caller.name, grant) };
+        return json({ ...oldMachines?.renewed(renewed.presence), ...renewed });
       } catch (error) {
         return fail(403, message(error));
       }
@@ -139,7 +130,7 @@ export function createHub({ server, endpoint, projectId, pushEndpoint, key, push
       if (!input?.to || !input.body?.trim()) return fail(400, "Both to and body are required");
       // The sender always comes from the caller, never from the request body.
       const from = caller.kind === "agent" ? caller.name : HUMAN;
-      if (caller.kind === "agent" && !(await agentExists(server, caller.name))) {
+      if (caller.kind === "agent" && !(await agents.exists(caller.name))) {
         return fail(410, `"${caller.name}" was removed from the bus. Call the connect tool to sign in again.`);
       }
       const recipients = await recipientsFor(input.to);
@@ -148,14 +139,14 @@ export function createHub({ server, endpoint, projectId, pushEndpoint, key, push
       const epic = typeof input.epic === "string" && isAgentName(input.epic) ? input.epic : undefined;
       const sent = envelope({ from, to: input.to, body: input.body.trim(), intent: input.intent, thread: input.thread, epic });
       try {
-        await deliver(server, sent, recipients);
+        await bus.deliver(sent, recipients);
       } catch (error) {
-        return fail(502, `Appwrite rejected the push: ${message(error)}`);
+        return fail(502, `The bus rejected the message: ${message(error)}`);
       }
       return json(sent);
     },
 
-    "GET /api/messages": async () => json(await history(server)),
+    "GET /api/messages": async () => json(worthShowing(await bus.history(LOOK_BACK))),
 
     // The bus key and where the MCP server lives, for the dashboard's setup command. Owners only.
     "GET /api/setup": async (_request, caller) => {
@@ -164,12 +155,11 @@ export function createHub({ server, endpoint, projectId, pushEndpoint, key, push
     },
   };
 
-  // Removes an agent: its user, sessions and everyone-topic subscription. A running session that
-  // calls its connect tool comes back.
+  // A running session that calls its connect tool comes back.
   async function remove(name: string, caller: Caller) {
     if (caller.kind !== "human") return fail(403, "Only people can remove agents");
-    if (!(await agentExists(server, name))) return fail(404, `No agent named "${name}"`);
-    await removeAgent(server, name);
+    if (!(await agents.exists(name))) return fail(404, `No agent named "${name}"`);
+    await agents.remove(name);
     return json({ removed: name });
   }
 
@@ -177,7 +167,7 @@ export function createHub({ server, endpoint, projectId, pushEndpoint, key, push
     const path = `${request.method} ${new URL(request.url).pathname}`;
     const removing = path.match(/^DELETE \/api\/agents\/([^/]+)$/);
     // Where to sign in. Public: the page needs it before anyone is signed in.
-    if (path === "GET /api/config") return json({ endpoint, projectId });
+    if (path === "GET /api/config") return json({ signIn: owners.signInGrant() } satisfies SignInConfig);
     const route: ((request: Request, caller: Caller) => Promise<Response>) | undefined = removing
       ? (_request, caller) => remove(decodeURIComponent(removing[1]!), caller)
       : routes[path];

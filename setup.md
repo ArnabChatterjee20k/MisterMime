@@ -260,7 +260,7 @@ Choose what the bus looks like in the address, `/?scenario=<name>`. The command 
 
 To add a scenario, add an entry to `src/hub/dev/scenarios.ts`. Invent all of it: this repo is public.
 
-The dashboard reaches the outside only through the `Backend` type in `src/hub/ui/backend.ts`. `appwrite.ts` is the
+The dashboard reaches the outside only through the `Backend` type in `src/hub/ui/backend.ts`. `deployed.ts` is the
 real one and `src/hub/dev/fake.ts` the fake. When the dashboard needs something new from the hub, add it to all
 three. Nothing in `src/hub/ui` may import from `src/hub/dev`; `bun test` builds the production page and checks that.
 
@@ -284,21 +284,46 @@ The browser tests start their own server on a free port, so they can run beside 
 
 | Folder | What it holds | May import |
 |---|---|---|
-| `src/core` | Messages, names, presence, and what waits for you | Only `src/core`: no vendor, no Node |
-| `src/providers` | One folder per vendor: `claude-code`, `tmux`, and Appwrite's record and message formats | `src/core`, and that vendor |
-| `src/hub/ui` | The dashboard | `src/core`, and the provider files a browser can run |
-| `src/lib`, `src/mcp`, `src/hub`, `src/cli.ts` | Everything not moved yet | Anything |
+| `src/core` | Messages, names, what waits for you, and the interface of every part you can swap | Only `src/core`: no vendor, no Node |
+| `src/providers/<name>` | One folder per vendor: `appwrite`, `claude-code`, `tmux`, and `memory` for tests | `src/core`, its own folder, and that vendor |
+| `src/providers/active` | Which providers are in use, in one file for each place the code runs | The providers |
+| `src/hub` | The hub's API and, in `ui`, the dashboard | `src/core` and `src/providers/active` |
+| `src/mcp` | Each session's MCP process: its tools, its place on the bus (`session.ts`) and its messages (`inbox.ts`) | `src/core`, `src/lib` and `src/providers/active` |
+| `src/lib`, `src/cli.ts`, `src/deploy.ts` | Epics, the hub client and the commands | `src/core` and `src/providers/active` |
 
-**To swap the coding agent or the terminal,** write a provider that implements `Harness` (`src/core/harness.ts`) or
-`Terminal` (`src/core/terminal.ts`), and name it in `src/providers/active.ts`. The type check lists what is missing.
-The rest of the code asks `harness` and `terminal`, and doesn't know which ones it has.
+**What you can swap:**
 
-**When something goes wrong,** the folder tells you where to look. Wrong flags, version, transcripts or permission
-prompts: `providers/claude-code`. Tabs and typing: `providers/tmux`. A message that arrived on the bus but not in the
-session: `src/mcp/inbox.ts`, which logs each message's ID to `~/.mime/logs/<agent>.log`.
+| Part | Interface in `src/core` | Today |
+|---|---|---|
+| Coding agent | `harness.ts` | Claude Code |
+| Terminal | `terminal.ts` | tmux |
+| Message bus and its history | `bus.ts` | Appwrite Push (MQTT) and Messaging |
+| Presence | `presence.ts` | Appwrite Presences and Realtime |
+| The list of agents | `agents.ts` | Appwrite Users |
+| Who may open the dashboard | `owners.ts` | Appwrite accounts |
+| Where the hub runs | `host.ts` | Appwrite Functions. `src/hub/function.ts` turns its requests into the hub's |
 
-`src/architecture.test.ts` checks these rules. It also lists the files outside `src/providers` that still use an
-Appwrite SDK: take one off when it moves, and never add one. CI runs the type check and all tests on every pull request.
+**To swap one,** write a provider that implements the interface, and name it in `src/providers/active`. The type check
+lists what is missing. `src/providers/memory/memory.ts` is the shortest example of a bus, presence and agents. Add your
+provider to the list in `src/hub/api.test.ts`, and the hub's tests run on it too.
+
+The bus and presence have three sides, because they run in three places: the hub, each agent's process and the
+dashboard. The hub hands the other two a `Grant`, an address and a token that only the same provider reads.
+
+**When something goes wrong,** the folder tells you where to look:
+
+| Problem | Look in |
+|---|---|
+| Wrong flags, version, transcripts or permission prompts | `providers/claude-code` |
+| Tabs and typing | `providers/tmux` |
+| A message arrived on the bus but not in the session | `src/mcp/inbox.ts`, which logs each message's ID to `~/.mime/logs/<agent>.log` |
+| An agent doesn't join, or gets the wrong name | `src/mcp/session.ts`, then `/api/connect` in `src/hub/api.ts` |
+| A message doesn't arrive at all, or an agent shows as offline | `providers/appwrite`: `bus.ts` and `presence.ts` for the hub, `client.ts` for the agent, `browser.ts` for the dashboard |
+| `mime deploy` fails | `providers/appwrite`: `setup.ts` for the push broker, `host.ts` for the function |
+
+`src/mcp/session.test.ts` runs the hub, several agents and the dashboard's connection in memory, so you can reproduce
+most problems there without Appwrite. `src/architecture.test.ts` checks the rules above. CI runs the type check and all
+tests on every pull request.
 
 ## Commands
 
@@ -338,5 +363,5 @@ Appwrite SDK: take one off when it moves, and never add one. CI runs the type ch
 | `blocked` arrives as `ask` | The hub predates the `blocked` intent: run `bun run mime deploy` again |
 | "Not an owner yet" on the dashboard | `bun run mime owner add <that email>` |
 | `push broker is not reachable` | Set `APPWRITE_PUSH_ENDPOINT` in `.env` and deploy again |
-| `Appwrite rejected the push` | The API key is missing a scope from step 1 |
+| `The bus rejected the message` | The API key is missing a scope from step 1 |
 | `The specified bucket does not exist` (self-hosted) | Create a bucket named `storage` in Appwrite's S3 storage |

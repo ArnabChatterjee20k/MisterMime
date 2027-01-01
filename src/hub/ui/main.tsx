@@ -1,4 +1,5 @@
-import { appwriteBackend } from "./appwrite";
+import { busWatcher, ownerSignIn, presenceWatcher } from "../../providers/active/browser";
+import { deployedBackend } from "./deployed";
 import { mount } from "./mount";
 
-mount(appwriteBackend());
+mount(deployedBackend({ busWatcher, presenceWatcher, ownerSignIn }));

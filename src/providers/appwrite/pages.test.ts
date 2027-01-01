@@ -1,19 +1,21 @@
 import { expect, test } from "bun:test";
 import { AppwriteException, Query } from "node-appwrite";
-import { fakeAppwrite } from "../hub/fake-appwrite";
-import { createCredentials, listAgents } from "./agents";
+import { fakeAppwrite } from "./fake";
+import { appwriteAgents } from "./agents";
 import { listAll, PAGE_SIZE } from "./pages";
-import { listPresence } from "./presence";
+import { appwritePresence } from "./presence";
+import type { AppwriteServer } from "./server";
 
 const items = (count: number, from = 0) => Array.from({ length: count }, (_, index) => ({ $id: `item-${from + index}` }));
+const listPresence = (server: AppwriteServer) => appwritePresence({ server, endpoint: "", projectId: "" }).list();
 const names = (count: number) => Array.from({ length: count }, (_, index) => `atlas-${index}`);
 
 test("lists every agent, over as many pages as it takes", async () => {
   const { server, calls } = fakeAppwrite();
-  for (const name of names(PAGE_SIZE * 2 + 5)) await createCredentials(server, name, "push");
+  for (const name of names(PAGE_SIZE * 2 + 5)) await appwriteAgents({ server }).signIn(name);
   calls.length = 0;
 
-  expect((await listAgents(server)).map((agent) => agent.name)).toEqual(names(PAGE_SIZE * 2 + 5));
+  expect((await appwriteAgents({ server }).list()).map((agent) => agent.name)).toEqual(names(PAGE_SIZE * 2 + 5));
   expect(calls).toEqual(["users.list", "users.list", "users.list"]);
 });
 
